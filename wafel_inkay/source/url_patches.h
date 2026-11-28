@@ -68,8 +68,8 @@ static const url_patch url_patches_brewtendo[] = {
 /* Pretendo Network (from PretendoNetwork/Inkay) */
 static const url_patch url_patches_pretendo[] = {
     {0xE2282550, "http://pushmore.wup.shop.theelijohnson.cc/pushmore/r/%s"},
-    {0xE229A0A0, "http://npns-dev.c.boss.theelijohnson.cc/bst.dat"},
-    {0xE229A0D0, "http://npns-dev.c.boss.theelijohnson.cc/bst2.dat"},
+    {0xE229A0A0, "http://npns-dev.boss.theelijohnson.cc/bst.dat"},
+    {0xE229A0D0, "http://npns-dev.boss.theelijohnson.cc/bst2.dat"},
     {0xE2281964, "https://tagaya.wup.shop.theelijohnson.cc/tagaya/versionlist/%s/%s/%s"},
     {0xE22819B4, "https://tagaya.wup.shop.theelijohnson.cc/tagaya/versionlist/%s/%s/latest_version"},
     {0xE2282584, "http://pushmo.wup.shop.theelijohnson.cc/pushmo/d/%s/%u"},
@@ -87,12 +87,12 @@ static const url_patch url_patches_pretendo[] = {
     {0xE22AB318, "https://idbe-ctr.cdn.theelijohnson.cc/icondata/%02X/%016llX.idbe"},
     {0xE22AB358, "https://idbe-wup.cdn.theelijohnson.cc/icondata/%02X/%016llX-%d.idbe"},
     {0xE22AB398, "https://idbe-ctr.cdn.theelijohnson.cc/icondata/%02X/%016llX-%d.idbe"},
-    {0xE22B3EF8, "https://ecs.c.shop.theelijohnson.cc"},
-    {0xE22B3F30, "https://ecs.c.shop.theelijohnson.cc/ecs/services/ECommerceSOAP"},
-    {0xE22B3F70, "https://ias.c.shop.theelijohnson.cc/ias/services/IdentityAuthenticationSOAP"},
-    {0xE22B3FBC, "https://cas.c.shop.theelijohnson.cc/cas/services/CatalogingSOAP"},
-    {0xE22B3FFC, "https://nus.c.shop.theelijohnson.cc/nus/services/NetUpdateSOAP"},
-    {0xE229DE0C, "n.app.theelijohnson.cc"},
+    {0xE22B3EF8, "https://ecs.shop.theelijohnson.cc"},
+    {0xE22B3F30, "https://ecs.shop.theelijohnson.cc/ecs/services/ECommerceSOAP"},
+    {0xE22B3F70, "https://ias.shop.theelijohnson.cc/ias/services/IdentityAuthenticationSOAP"},
+    {0xE22B3FBC, "https://cas.shop.theelijohnson.cc/cas/services/CatalogingSOAP"},
+    {0xE22B3FFC, "https://nus.shop.theelijohnson.cc/nus/services/NetUpdateSOAP"},
+    {0xE229DE0C, "n.app.pretendo.cc"},
 };
 
 /* The account-API format string lives in .rodata somewhere (its runtime copy
