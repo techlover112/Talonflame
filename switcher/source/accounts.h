@@ -44,3 +44,8 @@ bool saveToSlot(User &user, int net, std::string &err);
 // Safety-backs-up the live account.dat, then writes slot `net` over it and
 // retags the user. The change takes effect after a full power cycle.
 bool restoreSlot(User &user, int net, std::string &err);
+// Saves the live account.dat to the user's current slot, safety-backs it up,
+// then clears the online-account fields (NNID/PNID/BNID link) so a new
+// account can be linked from the Wii U Menu. The Mii, settings and save
+// data are kept. Takes effect after a restart.
+bool unlinkLive(User &user, std::string &err);

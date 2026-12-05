@@ -22,6 +22,7 @@
 #include "tlnf_config.h"
 #include "ui.h"
 
+#include <coreinit/launch.h>
 #include <coreinit/mcp.h>
 #include <sysapp/launch.h>
 #include <vpad/input.h>
@@ -35,7 +36,7 @@
 
 namespace {
 
-enum class Screen { Tagging, Main, Accounts, User, Result, Fatal };
+enum class Screen { Tagging, Main, Accounts, User, ConfirmUnlink, Result, Fatal };
 
 struct State {
     Screen screen = Screen::Main;
@@ -57,13 +58,16 @@ int wrap(int v, int n) {
     return ((v % n) + n) % n;
 }
 
-// Returning from main() on our own leaves ProcUI holding the foreground,
-// which shows as a blank screen. Ask the system to go back to the Wii U
-// Menu instead; WHBProcIsRunning() turns false once it has.
+// Exiting restarts the console. Going back to the Wii U Menu after
+// account.dat was changed underneath nn::act hangs on the menu's loading
+// screen, and the network setting only applies at boot anyway. A restart
+// goes through ISFShax again, so wafel_inkay applies the new setting.
+// WHBProcIsRunning() turns false once the system takes over.
 void requestExit(State &s) {
     if (!s.exiting) {
         s.exiting = true;
-        SYSLaunchMenu();
+        accountsShutdown(); // unmount the MLC before the system goes down
+        OSLaunchTitlel(OS_TITLE_ID_REBOOT, 0);
     }
 }
 
@@ -154,7 +158,7 @@ void applyNetwork(State &s, int target) {
     } else {
         out.insert(out.begin(), std::string("Network set to ") + networkName(target) + ".");
         out.push_back("");
-        out.push_back("Power the console OFF and back ON to apply.");
+        out.push_back("Choose Exit to restart the console and apply.");
     }
     showResult(s, out, Screen::Main);
 }
@@ -216,7 +220,7 @@ void frameMain(State &s, uint32_t btn) {
     drawCursor(4, s.cursor == 0, std::string("Network: < ") + networkName(s.selNet) + " >");
     drawCursor(5, s.cursor == 1, "Apply network (and swap accounts)");
     drawCursor(6, s.cursor == 2, "Manage accounts");
-    drawCursor(7, s.cursor == 3, "Exit");
+    drawCursor(7, s.cursor == 3, "Exit (restarts the console)");
     if (!s.ipx.found) {
         ui::line(10, "Warning: " + s.ipx.error);
     } else if (s.ipx.ssl_mode != s.wantedSslMode) {
@@ -270,7 +274,7 @@ void frameAccounts(State &s, uint32_t btn) {
 
 void frameUser(State &s, uint32_t btn) {
     User &u = s.users[s.selUser];
-    const int items = 5;
+    const int items = 6;
     if (btn & VPAD_BUTTON_UP) s.cursor = wrap(s.cursor - 1, items);
     if (btn & VPAD_BUTTON_DOWN) s.cursor = wrap(s.cursor + 1, items);
     if (s.cursor == 0) {
@@ -302,13 +306,22 @@ void frameUser(State &s, uint32_t btn) {
                                "A safety copy of the old one is in",
                                "sd:/wiiu/talonflame/backups/.",
                                "",
-                               "Power the console OFF and back ON to apply."},
+                               "Choose Exit to restart the console and apply."},
                            Screen::User);
             } else {
                 showResult(s, {"Restore failed: " + err}, Screen::User);
             }
             return;
         case 4:
+            if (!u.networkAccount) {
+                showResult(s, {"This user has no linked account."}, Screen::User);
+            } else if (u.tag < 0) {
+                showResult(s, {"Mark which network the live account is for first."}, Screen::User);
+            } else {
+                s.screen = Screen::ConfirmUnlink;
+            }
+            return;
+        case 5:
             s.screen = Screen::Accounts;
             s.cursor = s.selUser;
             return;
@@ -326,8 +339,45 @@ void frameUser(State &s, uint32_t btn) {
     drawCursor(7, s.cursor == 1, "Mark live account as this network");
     drawCursor(8, s.cursor == 2, "Save live account to this slot");
     drawCursor(9, s.cursor == 3, "Restore this slot as the live account");
-    drawCursor(10, s.cursor == 4, "Back");
+    drawCursor(10, s.cursor == 4, "Unlink live account (to link a new one)");
+    drawCursor(11, s.cursor == 5, "Back");
     ui::line(15, "Up/Down: move   Left/Right: slot   A: select   B: back");
+    ui::end();
+}
+
+void frameConfirmUnlink(State &s, uint32_t btn) {
+    User &u = s.users[s.selUser];
+    if (btn & VPAD_BUTTON_B) {
+        s.screen = Screen::User;
+        return;
+    }
+    if (btn & VPAD_BUTTON_A) {
+        std::string err;
+        int oldTag = u.tag;
+        if (unlinkLive(u, err)) {
+            nextUntagged(s); // tags the now-unlinked user with the boot network
+            showResult(s, {"Unlinked " + u.name + ".",
+                           std::string("The old account was saved to the ") + networkName(oldTag) + " slot.",
+                           "",
+                           "Choose Exit to restart the console. Then link a new",
+                           "account from the Wii U Menu's user settings, and save",
+                           "it to its network's slot here."},
+                       Screen::User);
+        } else {
+            showResult(s, {"Unlink failed: " + err}, Screen::User);
+        }
+        return;
+    }
+
+    ui::begin();
+    drawHeader(s, "Unlink account");
+    ui::line(4, "   User: " + u.name);
+    ui::line(5, std::string("   Linked account is for: ") + networkName(u.tag));
+    ui::line(7, "The live account will be saved to its network's slot,");
+    ui::line(8, "then unlinked from this user. The Mii, settings and");
+    ui::line(9, "save data are kept. A backup of account.dat goes to");
+    ui::line(10, "sd:/wiiu/talonflame/backups/.");
+    ui::line(15, "A: unlink   B: cancel");
     ui::end();
 }
 
@@ -404,6 +454,7 @@ int main(int argc, char **argv) {
         case Screen::Main:     frameMain(s, btn); break;
         case Screen::Accounts: frameAccounts(s, btn); break;
         case Screen::User:     frameUser(s, btn); break;
+        case Screen::ConfirmUnlink: frameConfirmUnlink(s, btn); break;
         case Screen::Result:   frameResult(s, btn); break;
         case Screen::Fatal:    frameFatal(s, btn); break;
         }

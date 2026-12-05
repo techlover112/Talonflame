@@ -36,7 +36,7 @@ The URLs come from [BrewtendoNetwork/Bnkay](https://github.com/BrewtendoNetwork/
 | Brewtendo Network | Brewtendo URLs | applied |
 | Pretendo Network | Pretendo URLs | applied |
 
-The profile is stored in a small config block inside `wafel_inkay.ipx` (see `wafel_inkay/source/tlnf_config.h`). The switcher rewrites that block in place on the SD card. Patches are applied at boot, so **a change only takes effect after powering the console off and back on**.
+The profile is stored in a small config block inside `wafel_inkay.ipx` (see `wafel_inkay/source/tlnf_config.h`). The switcher rewrites that block in place on the SD card. Patches are applied at boot, so **a change only takes effect after a restart**. Exiting the switcher restarts the console for you.
 
 ## Standby mode
 
@@ -89,11 +89,11 @@ sd:/wiiu/talonflame/backups/<persistentId>-<time>.dat      safety copy before ev
   - Otherwise it leaves the current account in place and warns you.
 
   Finally it writes the new profile into `wafel_inkay.ipx`.
-- **Manage accounts:** for each user, you can mark which network the live account is for, save it to any slot, or restore any slot.
+- **Manage accounts:** for each user, you can mark which network the live account is for, save it to any slot, or restore any slot. You can also unlink the live account: it is saved to its network's slot first, then its online-account fields are cleared so a new account can be linked. The Mii, settings and save data are kept.
 
 Every write to system storage is preceded by a safety copy to the SD card, then read back and compared. If the write fails, the original is put back.
 
-To link a user to Brewtendo for the first time: switch the network to Brewtendo and power cycle. Then link the account in the system's account settings, using a user that isn't already linked to a Nintendo Network ID.
+To link a user to another network for the first time: unlink the user in **Manage accounts**, switch the network, and exit (the console restarts). Then link the new account in the Wii U Menu's user settings, and save it to that network's slot in the switcher.
 
 ## Building
 

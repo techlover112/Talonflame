@@ -148,13 +148,9 @@ bool saveToSlot(User &u, int net, std::string &err) {
     return true;
 }
 
-bool restoreSlot(User &u, int net, std::string &err) {
-    std::vector<uint8_t> slotData;
-    if (!fsutil::readFile(slotPath(u, net), slotData) || slotData.empty()) {
-        err = std::string("no saved ") + networkName(net) + " account for this user";
-        return false;
-    }
-
+// Safety-backs-up the live account.dat, then replaces it with `data`
+// (verified), putting the original back if the write fails.
+static bool writeLive(User &u, const std::vector<uint8_t> &data, std::string &err) {
     char backup[128];
     snprintf(backup, sizeof(backup), SD_ROOT "/backups/%s-%llu.dat",
              pidHex(u.persistentId).c_str(), (unsigned long long)OSGetTime());
@@ -163,12 +159,124 @@ bool restoreSlot(User &u, int net, std::string &err) {
         return false;
     }
 
-    if (!fsutil::writeFileVerified(liveAccountPath(u), slotData)) {
+    if (!fsutil::writeFileVerified(liveAccountPath(u), data)) {
         // Put the original back from the safety copy.
         fsutil::copyFile(backup, liveAccountPath(u));
         err = "writing account.dat failed; original restored from backup";
         return false;
     }
+    return true;
+}
+
+bool restoreSlot(User &u, int net, std::string &err) {
+    std::vector<uint8_t> slotData;
+    if (!fsutil::readFile(slotPath(u, net), slotData) || slotData.empty()) {
+        err = std::string("no saved ") + networkName(net) + " account for this user";
+        return false;
+    }
+    if (!writeLive(u, slotData, err)) {
+        return false;
+    }
     setTag(u, net);
+    return true;
+}
+
+// account.dat is a text file: an "AccountInstance_..." header line, then
+// key=value lines. These keys describe the linked online account; every
+// other key (Mii, birthday, country, server environment, ...) is kept.
+static const char *const kClearedKeys[] = {
+    "AccountId", "NfsPassword", "EciVirtualAccount", "MiiImageUrl", "EmailAddress",
+    "StickyAccountId", "NextAccountId", "MiiImageLastModifiedDate",
+};
+static const char *const kZeroedKeys[] = {
+    "PrincipalId", "StickyPrincipalId", "SimpleAddressId", "IsPasswordCacheEnabled",
+    "IsMailAddressValidated", "NeedsToDownloadMiiImage", "IsServerAccountDeleted",
+    "ServerAccountStatus", "LastAuthenticationResult", "IsPersistentIdUploaded",
+    "IsConsoleAccountInfoUploaded",
+};
+// Fixed-width hex blobs: zero-filled at their existing length.
+static const char *const kZeroFilledKeys[] = {"AccountPasswordCache", "AccountPasswordHash"};
+
+template <size_t N>
+static bool keyIn(const std::string &key, const char *const (&list)[N]) {
+    for (const char *k : list) {
+        if (key == k) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool unlinkLive(User &u, std::string &err) {
+    if (!u.networkAccount) {
+        err = "this user has no linked account";
+        return false;
+    }
+    if (u.tag < 0) {
+        err = "mark which network the live account is for first";
+        return false;
+    }
+
+    std::vector<uint8_t> raw;
+    if (!fsutil::readFile(liveAccountPath(u), raw) || raw.empty()) {
+        err = "could not read account.dat";
+        return false;
+    }
+    std::string text(raw.begin(), raw.end());
+    if (text.rfind("AccountInstance_", 0) != 0) {
+        err = "account.dat has an unexpected format, nothing was changed";
+        return false;
+    }
+
+    // Keep the linked account so it can be restored on its network later.
+    if (!saveToSlot(u, u.tag, err)) {
+        return false;
+    }
+
+    std::string out;
+    bool sawPrincipal = false;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t nl = text.find('\n', pos);
+        size_t end = (nl == std::string::npos) ? text.size() : nl;
+        std::string line = text.substr(pos, end - pos);
+        std::string cr;
+        if (!line.empty() && line.back() == '\r') {
+            cr = "\r";
+            line.pop_back();
+        }
+        size_t eq = line.find('=');
+        if (eq != std::string::npos) {
+            std::string key = line.substr(0, eq);
+            std::string value = line.substr(eq + 1);
+            if (keyIn(key, kClearedKeys)) {
+                value.clear();
+            } else if (keyIn(key, kZeroedKeys)) {
+                value = "0";
+                sawPrincipal |= key == "PrincipalId";
+            } else if (keyIn(key, kZeroFilledKeys)) {
+                value.assign(value.size(), '0');
+            }
+            line = key + "=" + value;
+        }
+        out += line + cr;
+        if (nl != std::string::npos) {
+            out += '\n';
+        }
+        pos = end + 1;
+    }
+    if (!sawPrincipal) {
+        err = "account.dat has no PrincipalId, nothing was changed";
+        return false;
+    }
+
+    if (!writeLive(u, std::vector<uint8_t>(out.begin(), out.end()), err)) {
+        return false;
+    }
+    // The user is unlinked now; the next launch tags it with the boot network
+    // and, once a new account is linked, asks which network it is on.
+    std::remove(tagPath(u).c_str());
+    u.tag = -1;
+    u.networkAccount = false;
     return true;
 }

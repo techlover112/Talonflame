@@ -47,6 +47,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 #define COMPANION_VERSION "v1.0.0"
 
@@ -90,10 +91,12 @@ bool readIosuString(uint32_t addr, char *out, size_t size) {
     return true;
 }
 
+bool gReadFailed = false;
+
 Network detectNetwork() {
     char host[32] = {};
     if (!readIosuString(NAPP_HOST_ADDR, host, sizeof(host))) {
-        DEBUG_FUNCTION_LINE("could not read IOSU memory; assuming Nintendo Network");
+        gReadFailed = true;
         return Network::Nintendo;
     }
     if (strcmp(host, "n.app.brewtendo.org") == 0) {
@@ -114,21 +117,41 @@ const char *networkMessage(Network net) {
     }
 }
 
-} // namespace
+// Everything that touches Mocha or FunctionPatcher runs at the first
+// application start instead of in WUMS_INITIALIZE. WUMS_INITIALIZE runs
+// while the Aroma environment is still being set up, where IOSU access can
+// fail; Bnkay does the same work from its plugin, i.e. at application start.
+bool gMochaReady = false;
+bool gInitDone = false;
+bool gFailureShown = false;
 
-WUMS_INITIALIZE() {
-    WHBLogCafeInit();
-    WHBLogUdpInit();
+void notifyFailure(const char *why) {
+    DEBUG_FUNCTION_LINE("%s", why);
+    if (!gFailureShown) {
+        std::string msg = std::string("Talonflame Companion: ") + why;
+        ShowNotification(msg.c_str());
+        gFailureShown = true;
+    }
+}
 
-    if (const auto res = Mocha_InitLibrary(); res != MOCHA_RESULT_SUCCESS) {
-        DEBUG_FUNCTION_LINE("Mocha init failed with code %d", res);
+void initializeOnce() {
+    if (gInitDone) {
         return;
     }
-    if (NotificationModule_InitLibrary() != NOTIFICATION_MODULE_RESULT_SUCCESS) {
-        DEBUG_FUNCTION_LINE("NotificationModule_InitLibrary failed");
+    if (!gMochaReady) {
+        if (const auto res = Mocha_InitLibrary(); res != MOCHA_RESULT_SUCCESS) {
+            // Retried at the next application start.
+            notifyFailure("Mocha unavailable, network patches not applied");
+            return;
+        }
+        gMochaReady = true;
     }
 
+    gInitDone = true;
     gNetwork = detectNetwork();
+    if (gReadFailed) {
+        notifyFailure("could not read IOSU memory, using Nintendo Network");
+    }
 
     // Bnkay's patch code reads these two flags at runtime.
     Config::connect_to_network = gNetwork != Network::Nintendo;
@@ -142,7 +165,7 @@ WUMS_INITIALIZE() {
     }
 
     if (FunctionPatcher_InitLibrary() != FUNCTION_PATCHER_RESULT_SUCCESS) {
-        DEBUG_FUNCTION_LINE("FunctionPatcher_InitLibrary failed");
+        notifyFailure("FunctionPatcher unavailable, network patches not applied");
         return;
     }
     patchDNS();
@@ -151,6 +174,17 @@ WUMS_INITIALIZE() {
     patchAccountSettings();
     install_matchmaking_patches();
     gPatchesInstalled = true;
+}
+
+} // namespace
+
+WUMS_INITIALIZE() {
+    WHBLogCafeInit();
+    WHBLogUdpInit();
+
+    if (NotificationModule_InitLibrary() != NOTIFICATION_MODULE_RESULT_SUCCESS) {
+        DEBUG_FUNCTION_LINE("NotificationModule_InitLibrary failed");
+    }
 }
 
 WUMS_DEINITIALIZE() {
@@ -164,10 +198,17 @@ WUMS_DEINITIALIZE() {
         gPatchesInstalled = false;
     }
     NotificationModule_DeInitLibrary();
-    Mocha_DeInitLibrary();
+    if (gMochaReady) {
+        Mocha_DeInitLibrary();
+        gMochaReady = false;
+    }
 
     WHBLogCafeDeinit();
     WHBLogUdpDeinit();
+}
+
+WUMS_APPLICATION_STARTS() {
+    initializeOnce();
 }
 
 WUMS_ALL_APPLICATION_STARTS_DONE() {
@@ -177,7 +218,7 @@ WUMS_ALL_APPLICATION_STARTS_DONE() {
     matchmaking_notify_titleswitch();
     hotpatchAccountSettings();
 
-    if (!gNotified) {
+    if (gInitDone && !gNotified) {
         ShowNotification(networkMessage(gNetwork));
         gNotified = true;
     }
