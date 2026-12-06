@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> Be warned that this is **entirely** AI generated. While I am working to confirm its functionality, there may be bugs I am unable to fix on my own.
+> Be warned that this is **entirely** AI generated. While I am working to confirm its functionality, there may be bugs I am unable to fix on my own. Feel free to make Issues and PRs.
 # Talonflame
 
 Brewtendo/Pretendo network patches for Wii U consoles running **ISFShax**, plus an Aroma app to switch networks and accounts.
