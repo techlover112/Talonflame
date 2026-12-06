@@ -5,7 +5,6 @@
 #include "accounts.h"
 #include "fsutil.h"
 
-#include <coreinit/time.h>
 #include <mocha/mocha.h>
 #include <nn/act.h>
 
@@ -63,7 +62,7 @@ std::string accountsInit() {
     gMlcMounted = true;
     nn::act::Initialize();
     gActReady = true;
-    if (!fsutil::makeDirs(SD_ROOT "/accounts") || !fsutil::makeDirs(SD_ROOT "/backups")) {
+    if (!fsutil::makeDirs(SD_ROOT "/accounts")) {
         return "could not create sd:/wiiu/talonflame";
     }
     return "";
@@ -148,21 +147,18 @@ bool saveToSlot(User &u, int net, std::string &err) {
     return true;
 }
 
-// Safety-backs-up the live account.dat, then replaces it with `data`
-// (verified), putting the original back if the write fails.
+// Replaces the live account.dat with `data` (written, then read back and
+// compared). No copy goes to the SD card; if the write fails, the original
+// is put back from memory.
 static bool writeLive(User &u, const std::vector<uint8_t> &data, std::string &err) {
-    char backup[128];
-    snprintf(backup, sizeof(backup), SD_ROOT "/backups/%s-%llu.dat",
-             pidHex(u.persistentId).c_str(), (unsigned long long)OSGetTime());
-    if (!fsutil::copyFile(liveAccountPath(u), backup)) {
-        err = "safety backup failed, nothing was changed";
+    std::vector<uint8_t> original;
+    if (!fsutil::readFile(liveAccountPath(u), original) || original.empty()) {
+        err = "could not read account.dat, nothing was changed";
         return false;
     }
-
     if (!fsutil::writeFileVerified(liveAccountPath(u), data)) {
-        // Put the original back from the safety copy.
-        fsutil::copyFile(backup, liveAccountPath(u));
-        err = "writing account.dat failed; original restored from backup";
+        fsutil::writeFileVerified(liveAccountPath(u), original);
+        err = "writing account.dat failed; original put back";
         return false;
     }
     return true;
@@ -172,6 +168,11 @@ bool restoreSlot(User &u, int net, std::string &err) {
     std::vector<uint8_t> slotData;
     if (!fsutil::readFile(slotPath(u, net), slotData) || slotData.empty()) {
         err = std::string("no saved ") + networkName(net) + " account for this user";
+        return false;
+    }
+    // The only copy kept of the account being swapped out is the one in its
+    // own network's slot.
+    if (u.tag >= 0 && u.tag != net && !saveToSlot(u, u.tag, err)) {
         return false;
     }
     if (!writeLive(u, slotData, err)) {

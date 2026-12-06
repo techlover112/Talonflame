@@ -7,9 +7,6 @@
       sd:/wiiu/talonflame/accounts/<persistentId>/current.txt    network the
                                                                live account.dat
                                                                belongs to
-      sd:/wiiu/talonflame/backups/<persistentId>-<tick>.dat      safety copy made
-                                                               before every write
-                                                               to the MLC
 */
 #pragma once
 
@@ -41,11 +38,10 @@ void refreshUser(User &user);
 bool setTag(User &user, int net);
 // Copies the live account.dat into the user's slot for `net`.
 bool saveToSlot(User &user, int net, std::string &err);
-// Safety-backs-up the live account.dat, then writes slot `net` over it and
-// retags the user. The change takes effect after a full power cycle.
+// Saves the live account.dat to its current network's slot (if known and
+// different from `net`), then writes slot `net` over it and retags the user. The change takes effect after a full power cycle.
 bool restoreSlot(User &user, int net, std::string &err);
-// Saves the live account.dat to the user's current slot, safety-backs it up,
-// then clears the online-account fields (NNID/PNID/BNID link) so a new
+// Saves the live account.dat to the user's current slot, then clears the online-account fields (NNID/PNID/BNID link) so a new
 // account can be linked from the Wii U Menu. The Mii, settings and save
 // data are kept. Takes effect after a restart.
 bool unlinkLive(User &user, std::string &err);

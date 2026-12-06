@@ -135,7 +135,7 @@ void applyNetwork(State &s, int target) {
             continue;
         }
         if (!saveToSlot(u, u.tag, err)) {
-            out.push_back(who + "backup failed (" + err + "), skipped");
+            out.push_back(who + "could not save to its slot (" + err + "), skipped");
             continue;
         }
         if (u.hasSaved[target]) {
@@ -303,8 +303,7 @@ void frameUser(State &s, uint32_t btn) {
         case 3:
             if (restoreSlot(u, s.selNet, err)) {
                 showResult(s, {"Restored the saved " + net + " account.",
-                               "A safety copy of the old one is in",
-                               "sd:/wiiu/talonflame/backups/.",
+                               "The old one was saved to its own network's slot.",
                                "",
                                "Choose Exit to restart the console and apply."},
                            Screen::User);
@@ -375,8 +374,7 @@ void frameConfirmUnlink(State &s, uint32_t btn) {
     ui::line(5, std::string("   Linked account is for: ") + networkName(u.tag));
     ui::line(7, "The live account will be saved to its network's slot,");
     ui::line(8, "then unlinked from this user. The Mii, settings and");
-    ui::line(9, "save data are kept. A backup of account.dat goes to");
-    ui::line(10, "sd:/wiiu/talonflame/backups/.");
+    ui::line(9, "save data are kept.");
     ui::line(15, "A: unlink   B: cancel");
     ui::end();
 }

@@ -157,9 +157,6 @@ static uintptr_t vaddr_to_paddr(uint32_t vaddr, uint32_t len)
  *     keeps writes 2-byte aligned, which is what wafel_core's own patch
  *     helpers use. The extra pad byte is zero and lands in the original
  *     string's alignment padding.
- *   - Refuse (and log) a string that would overwrite anything other than the
- *     original string and its zero padding, so an over-long URL can never
- *     corrupt the data next to it.
  *   - Return 0 on success, -1 on failure (logged).
  *
  * write_u32(vaddr, value)
@@ -186,22 +183,6 @@ static int write_string(uint32_t vaddr, const char *str)
     uintptr_t pa = vaddr_to_paddr(vaddr, even);
     if (!pa) {
         return -1;
-    }
-
-    /* Slot guard: the new string may only replace the original string and the
-     * zero padding after it. If any byte we would write lies past the
-     * original's terminator and is not zero, it belongs to the next string or
-     * variable, so the URL is too long for this address: skip it. */
-    memcpy16(buf, (const void *)pa, even);
-    size_t i = 0;
-    while (i < even && buf[i] != '\0') {
-        i++;
-    }
-    for (; i < even; i++) {
-        if (buf[i] != '\0') {
-            LOG("'%s' is longer than the string at %08lx; skipped\n", str, (unsigned long)vaddr);
-            return -1;
-        }
     }
 
     memset(buf, 0, sizeof(buf));

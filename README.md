@@ -80,7 +80,6 @@ sd:/wiiu/talonflame/accounts/<persistentId>/nintendo.dat
 sd:/wiiu/talonflame/accounts/<persistentId>/brewtendo.dat
 sd:/wiiu/talonflame/accounts/<persistentId>/pretendo.dat
 sd:/wiiu/talonflame/accounts/<persistentId>/current.txt   network of the live account.dat
-sd:/wiiu/talonflame/backups/<persistentId>-<time>.dat      safety copy before every swap
 ```
 
 - **First run:** the app asks which network each linked user's current account belongs to. Users without a linked account are tagged automatically.
@@ -89,9 +88,9 @@ sd:/wiiu/talonflame/backups/<persistentId>-<time>.dat      safety copy before ev
   - Otherwise it leaves the current account in place and warns you.
 
   Finally it writes the new profile into `wafel_inkay.ipx`.
-- **Manage accounts:** for each user, you can mark which network the live account is for, save it to any slot, or restore any slot. You can also unlink the live account: it is saved to its network's slot first, then its online-account fields are cleared so a new account can be linked. The Mii, settings and save data are kept.
+- **Manage accounts:** for each user, you can mark which network the live account is for, save it to any slot, or restore any slot (the live account is saved to its own network's slot first). You can also unlink the live account: it is saved to its network's slot first, then its online-account fields are cleared so a new account can be linked. The Mii, settings and save data are kept.
 
-Every write to system storage is preceded by a safety copy to the SD card, then read back and compared. If the write fails, the original is put back.
+The only copy kept of an account being swapped out is the one saved to its own network's slot; nothing else is written to the SD card. Every write to system storage is read back and compared, and if it fails, the original is put back.
 
 To link a user to another network for the first time: unlink the user in **Manage accounts**, switch the network, and exit (the console restarts). Then link the new account in the Wii U Menu's user settings, and save it to that network's slot in the switcher.
 
