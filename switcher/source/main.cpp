@@ -355,14 +355,13 @@ void frameConfirmUnlink(State &s, uint32_t btn) {
         std::string err;
         int oldTag = u.tag;
         if (unlinkLive(u, err)) {
-            showResult(s, {"Unlinked " + u.name + ".",
-                           std::string("The old account was saved to the ") + networkName(oldTag) + " slot.",
+            showResult(s, {"Deleted " + u.name + "'s account.dat.",
+                           std::string("It was saved to the ") + networkName(oldTag) + " slot first.",
                            "",
                            "The console restarts now so the change sticks. Then",
                            "link a new account from the Wii U Menu's user",
                            "settings, and save it to its network's slot here."},
                        Screen::User);
-            // Account Swap restarts right after unlinking; do the same.
             s.restartAfterResult = true;
         } else {
             showResult(s, {"Unlink failed: " + err}, Screen::User);
@@ -374,9 +373,9 @@ void frameConfirmUnlink(State &s, uint32_t btn) {
     drawHeader(s, "Unlink account");
     ui::line(4, "   User: " + u.name);
     ui::line(5, std::string("   Linked account is for: ") + networkName(u.tag));
-    ui::line(7, "The live account will be saved to its network's slot,");
-    ui::line(8, "then unlinked from this user. The Mii, settings and");
-    ui::line(9, "save data are kept.");
+    ui::line(7, "account.dat will be saved to its network's slot,");
+    ui::line(8, "checked, then deleted from the console, and the");
+    ui::line(9, "console restarts. Save data is not touched.");
     ui::line(15, "A: unlink   B: cancel");
     ui::end();
 }

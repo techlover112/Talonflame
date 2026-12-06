@@ -88,7 +88,7 @@ sd:/wiiu/talonflame/accounts/<persistentId>/current.txt   network of the live ac
   - Otherwise it leaves the current account in place and warns you.
 
   Finally it writes the new profile into `wafel_inkay.ipx`.
-- **Manage accounts:** for each user, you can mark which network the live account is for, save it to any slot, or restore any slot (the live account is saved to its own network's slot first). You can also unlink the live account: it is saved to its network's slot first, then its online-account fields are cleared so a new account can be linked. The Mii, settings and save data are kept.
+- **Manage accounts:** for each user, you can mark which network the live account is for, save it to any slot, or restore any slot (the live account is saved to its own network's slot first). You can also unlink the live account: its `account.dat` is saved to its network's slot and checked, then deleted from the console, and the console restarts so a new account can be linked. Save data is not touched.
 
 The only copy kept of an account being swapped out is the one saved to its own network's slot; nothing else is written to the SD card. Every write to system storage is read back and compared, and if it fails, the original is put back.
 

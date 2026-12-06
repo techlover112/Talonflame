@@ -9,8 +9,6 @@
 #include <nn/act.h>
 
 #include <cstdio>
-#include <set>
-#include <utility>
 
 #define SD_ROOT  "fs:/vol/external01/wiiu/talonflame"
 #define MLC_NAME "storage_mlc"
@@ -154,13 +152,14 @@ bool saveToSlot(User &u, int net, std::string &err) {
 // is put back from memory.
 static bool writeLive(User &u, const std::vector<uint8_t> &data, std::string &err) {
     std::vector<uint8_t> original;
-    if (!fsutil::readFile(liveAccountPath(u), original) || original.empty()) {
-        err = "could not read account.dat, nothing was changed";
-        return false;
-    }
+    bool hadOriginal = fsutil::readFile(liveAccountPath(u), original) && !original.empty();
     if (!fsutil::writeFileVerified(liveAccountPath(u), data)) {
-        fsutil::writeFileVerified(liveAccountPath(u), original);
-        err = "writing account.dat failed; original put back";
+        if (hadOriginal) {
+            fsutil::writeFileVerified(liveAccountPath(u), original);
+            err = "writing account.dat failed; original put back";
+        } else {
+            err = "writing account.dat failed";
+        }
         return false;
     }
     return true;
@@ -184,103 +183,6 @@ bool restoreSlot(User &u, int net, std::string &err) {
     return true;
 }
 
-// Unlinking follows Nightkingale's Wii U Account Swap (MIT License,
-// Copyright (c) 2024-2026 Nightkingale, https://github.com/Nightkingale/Wii-U-Account-Swap):
-// the file is rebuilt with the "AccountInstance_20120705" header, the Mii
-// identity keys kept as they are, and every Network ID key set to the
-// default a local-only user has. Any other key is dropped, as are
-// duplicate lines.
-static const char *const kRetainedKeys[] = {
-    "PersistentId", "TransferableIdBase", "Uuid", "ParentalControlSlotNo", "MiiData", "MiiName",
-};
-static const std::pair<const char *, const char *> kResetValues[] = {
-    {"IsMiiUpdated", "1"},
-    {"AccountId", ""},
-    {"BirthYear", "0"},
-    {"BirthMonth", "0"},
-    {"BirthDay", "0"},
-    {"Gender", "0"},
-    {"IsMailAddressValidated", "0"},
-    {"EmailAddress", ""},
-    {"Country", "0"},
-    {"SimpleAddressId", "0"},
-    {"TimeZoneId", ""},
-    {"UtcOffset", "0"},
-    {"PrincipalId", "0"},
-    {"NfsPassword", ""},
-    {"EciVirtualAccount", ""},
-    {"NeedsToDownloadMiiImage", "0"},
-    {"MiiImageUrl", ""},
-    {"AccountPasswordHash", "0000000000000000000000000000000000000000000000000000000000000000"},
-    {"IsPasswordCacheEnabled", "0"},
-    {"AccountPasswordCache", "0000000000000000000000000000000000000000000000000000000000000000"},
-    {"NnasType", "0"},
-    {"NfsType", "0"},
-    {"NfsNo", "1"},
-    {"NnasSubDomain", ""},
-    {"NnasNfsEnv", "L1"},
-    {"IsPersistentIdUploaded", "0"},
-    {"IsConsoleAccountInfoUploaded", "0"},
-    {"LastAuthenticationResult", ""},
-    {"StickyAccountId", ""},
-    {"NextAccountId", ""},
-    {"StickyPrincipalId", "0"},
-    {"IsServerAccountDeleted", "0"},
-    {"ServerAccountStatus", "1"},
-    {"MiiImageLastModifiedDate", "Sat, 01 Jan 2000 00:00:00 GMT"},
-    {"IsCommitted", "1"},
-};
-
-static std::string unlinkedAccountDat(const std::string &text, bool &sawPrincipal) {
-    std::string out;
-    std::set<std::string> seen;
-    sawPrincipal = false;
-    size_t pos = 0;
-    while (pos < text.size()) {
-        size_t nl = text.find('\n', pos);
-        size_t end = (nl == std::string::npos) ? text.size() : nl;
-        std::string line = text.substr(pos, end - pos);
-        pos = end + 1;
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (seen.count(line)) {
-            continue;
-        }
-
-        size_t eq = line.find('=');
-        if (eq == std::string::npos) {
-            if (line == "AccountInstance_20120705") {
-                out += line + "\n";
-                seen.insert(line);
-            }
-            continue;
-        }
-
-        std::string key = line.substr(0, eq);
-        bool keep = false;
-        for (const char *k : kRetainedKeys) {
-            if (key == k) {
-                keep = true;
-            }
-        }
-        if (!keep) {
-            for (const auto &[k, v] : kResetValues) {
-                if (key == k) {
-                    line = key + "=" + v;
-                    keep = true;
-                    sawPrincipal |= key == "PrincipalId";
-                }
-            }
-        }
-        if (keep) {
-            out += line + "\n";
-            seen.insert(line);
-        }
-    }
-    return out;
-}
-
 bool unlinkLive(User &u, std::string &err) {
     if (!u.networkAccount) {
         err = "this user has no linked account";
@@ -291,34 +193,24 @@ bool unlinkLive(User &u, std::string &err) {
         return false;
     }
 
-    std::vector<uint8_t> raw;
-    if (!fsutil::readFile(liveAccountPath(u), raw) || raw.empty()) {
-        err = "could not read account.dat";
-        return false;
-    }
-    std::string text(raw.begin(), raw.end());
-    if (text.rfind("AccountInstance_20120705", 0) != 0) {
-        err = "account.dat has an unexpected format, nothing was changed";
-        return false;
-    }
-
-    // Keep the linked account so it can be restored on its network later.
+    // Keep the linked account in its network's slot, and make sure the copy
+    // there matches before the live file goes away.
     if (!saveToSlot(u, u.tag, err)) {
         return false;
     }
-
-    bool sawPrincipal = false;
-    std::string out = unlinkedAccountDat(text, sawPrincipal);
-    if (!sawPrincipal) {
-        err = "account.dat has no PrincipalId, nothing was changed";
+    std::vector<uint8_t> live, saved;
+    if (!fsutil::readFile(liveAccountPath(u), live) || !fsutil::readFile(slotPath(u, u.tag), saved) ||
+        live.empty() || live != saved) {
+        err = "the slot copy could not be verified, nothing was deleted";
         return false;
     }
 
-    if (!writeLive(u, std::vector<uint8_t>(out.begin(), out.end()), err)) {
+    // Unlink by deleting account.dat outright; the system starts the user
+    // over without a linked account after the restart.
+    if (std::remove(liveAccountPath(u).c_str()) != 0 || fsutil::exists(liveAccountPath(u))) {
+        err = "could not delete account.dat";
         return false;
     }
-    // The user is unlinked now; the next launch tags it with the boot network
-    // and, once a new account is linked, asks which network it is on.
     std::remove(tagPath(u).c_str());
     u.tag = -1;
     u.networkAccount = false;

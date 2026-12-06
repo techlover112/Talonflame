@@ -41,7 +41,7 @@ bool saveToSlot(User &user, int net, std::string &err);
 // Saves the live account.dat to its current network's slot (if known and
 // different from `net`), then writes slot `net` over it and retags the user. The change takes effect after a full power cycle.
 bool restoreSlot(User &user, int net, std::string &err);
-// Saves the live account.dat to the user's current slot, then clears the online-account fields (NNID/PNID/BNID link) so a new
-// account can be linked from the Wii U Menu. The Mii, settings and save
-// data are kept. Takes effect after a restart.
+// Saves the live account.dat to the user's current network slot, checks the
+// copy, then deletes the live account.dat so the user can link a new
+// account. Takes effect after a restart.
 bool unlinkLive(User &user, std::string &err);
