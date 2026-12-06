@@ -9,6 +9,8 @@
 #include <nn/act.h>
 
 #include <cstdio>
+#include <set>
+#include <utility>
 
 #define SD_ROOT  "fs:/vol/external01/wiiu/talonflame"
 #define MLC_NAME "storage_mlc"
@@ -182,30 +184,101 @@ bool restoreSlot(User &u, int net, std::string &err) {
     return true;
 }
 
-// account.dat is a text file: an "AccountInstance_..." header line, then
-// key=value lines. These keys describe the linked online account; every
-// other key (Mii, birthday, country, server environment, ...) is kept.
-static const char *const kClearedKeys[] = {
-    "AccountId", "NfsPassword", "EciVirtualAccount", "MiiImageUrl", "EmailAddress",
-    "StickyAccountId", "NextAccountId", "MiiImageLastModifiedDate",
+// Unlinking follows Nightkingale's Wii U Account Swap (MIT License,
+// Copyright (c) 2024-2026 Nightkingale, https://github.com/Nightkingale/Wii-U-Account-Swap):
+// the file is rebuilt with the "AccountInstance_20120705" header, the Mii
+// identity keys kept as they are, and every Network ID key set to the
+// default a local-only user has. Any other key is dropped, as are
+// duplicate lines.
+static const char *const kRetainedKeys[] = {
+    "PersistentId", "TransferableIdBase", "Uuid", "ParentalControlSlotNo", "MiiData", "MiiName",
 };
-static const char *const kZeroedKeys[] = {
-    "PrincipalId", "StickyPrincipalId", "SimpleAddressId", "IsPasswordCacheEnabled",
-    "IsMailAddressValidated", "NeedsToDownloadMiiImage", "IsServerAccountDeleted",
-    "ServerAccountStatus", "LastAuthenticationResult", "IsPersistentIdUploaded",
-    "IsConsoleAccountInfoUploaded",
+static const std::pair<const char *, const char *> kResetValues[] = {
+    {"IsMiiUpdated", "1"},
+    {"AccountId", ""},
+    {"BirthYear", "0"},
+    {"BirthMonth", "0"},
+    {"BirthDay", "0"},
+    {"Gender", "0"},
+    {"IsMailAddressValidated", "0"},
+    {"EmailAddress", ""},
+    {"Country", "0"},
+    {"SimpleAddressId", "0"},
+    {"TimeZoneId", ""},
+    {"UtcOffset", "0"},
+    {"PrincipalId", "0"},
+    {"NfsPassword", ""},
+    {"EciVirtualAccount", ""},
+    {"NeedsToDownloadMiiImage", "0"},
+    {"MiiImageUrl", ""},
+    {"AccountPasswordHash", "0000000000000000000000000000000000000000000000000000000000000000"},
+    {"IsPasswordCacheEnabled", "0"},
+    {"AccountPasswordCache", "0000000000000000000000000000000000000000000000000000000000000000"},
+    {"NnasType", "0"},
+    {"NfsType", "0"},
+    {"NfsNo", "1"},
+    {"NnasSubDomain", ""},
+    {"NnasNfsEnv", "L1"},
+    {"IsPersistentIdUploaded", "0"},
+    {"IsConsoleAccountInfoUploaded", "0"},
+    {"LastAuthenticationResult", ""},
+    {"StickyAccountId", ""},
+    {"NextAccountId", ""},
+    {"StickyPrincipalId", "0"},
+    {"IsServerAccountDeleted", "0"},
+    {"ServerAccountStatus", "1"},
+    {"MiiImageLastModifiedDate", "Sat, 01 Jan 2000 00:00:00 GMT"},
+    {"IsCommitted", "1"},
 };
-// Fixed-width hex blobs: zero-filled at their existing length.
-static const char *const kZeroFilledKeys[] = {"AccountPasswordCache", "AccountPasswordHash"};
 
-template <size_t N>
-static bool keyIn(const std::string &key, const char *const (&list)[N]) {
-    for (const char *k : list) {
-        if (key == k) {
-            return true;
+static std::string unlinkedAccountDat(const std::string &text, bool &sawPrincipal) {
+    std::string out;
+    std::set<std::string> seen;
+    sawPrincipal = false;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t nl = text.find('\n', pos);
+        size_t end = (nl == std::string::npos) ? text.size() : nl;
+        std::string line = text.substr(pos, end - pos);
+        pos = end + 1;
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (seen.count(line)) {
+            continue;
+        }
+
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) {
+            if (line == "AccountInstance_20120705") {
+                out += line + "\n";
+                seen.insert(line);
+            }
+            continue;
+        }
+
+        std::string key = line.substr(0, eq);
+        bool keep = false;
+        for (const char *k : kRetainedKeys) {
+            if (key == k) {
+                keep = true;
+            }
+        }
+        if (!keep) {
+            for (const auto &[k, v] : kResetValues) {
+                if (key == k) {
+                    line = key + "=" + v;
+                    keep = true;
+                    sawPrincipal |= key == "PrincipalId";
+                }
+            }
+        }
+        if (keep) {
+            out += line + "\n";
+            seen.insert(line);
         }
     }
-    return false;
+    return out;
 }
 
 bool unlinkLive(User &u, std::string &err) {
@@ -224,7 +297,7 @@ bool unlinkLive(User &u, std::string &err) {
         return false;
     }
     std::string text(raw.begin(), raw.end());
-    if (text.rfind("AccountInstance_", 0) != 0) {
+    if (text.rfind("AccountInstance_20120705", 0) != 0) {
         err = "account.dat has an unexpected format, nothing was changed";
         return false;
     }
@@ -234,38 +307,8 @@ bool unlinkLive(User &u, std::string &err) {
         return false;
     }
 
-    std::string out;
     bool sawPrincipal = false;
-    size_t pos = 0;
-    while (pos < text.size()) {
-        size_t nl = text.find('\n', pos);
-        size_t end = (nl == std::string::npos) ? text.size() : nl;
-        std::string line = text.substr(pos, end - pos);
-        std::string cr;
-        if (!line.empty() && line.back() == '\r') {
-            cr = "\r";
-            line.pop_back();
-        }
-        size_t eq = line.find('=');
-        if (eq != std::string::npos) {
-            std::string key = line.substr(0, eq);
-            std::string value = line.substr(eq + 1);
-            if (keyIn(key, kClearedKeys)) {
-                value.clear();
-            } else if (keyIn(key, kZeroedKeys)) {
-                value = "0";
-                sawPrincipal |= key == "PrincipalId";
-            } else if (keyIn(key, kZeroFilledKeys)) {
-                value.assign(value.size(), '0');
-            }
-            line = key + "=" + value;
-        }
-        out += line + cr;
-        if (nl != std::string::npos) {
-            out += '\n';
-        }
-        pos = end + 1;
-    }
+    std::string out = unlinkedAccountDat(text, sawPrincipal);
     if (!sawPrincipal) {
         err = "account.dat has no PrincipalId, nothing was changed";
         return false;

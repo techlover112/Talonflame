@@ -91,6 +91,33 @@ bool readIosuString(uint32_t addr, char *out, size_t size) {
     return true;
 }
 
+// The account server URL. IOSU keeps this format string in .bss, which is
+// filled in at startup, so wafel_inkay cannot patch it at boot (its pattern
+// search of .rodata did not catch it: account requests still went to
+// account.nintendo.net). Inkay and Bnkay write it at runtime;
+// so does the companion. Keep in step with ACCOUNT_URL_* in
+// wafel_inkay/source/url_patches.h.
+constexpr uint32_t ACCOUNT_URL_ADDR = 0xE31930D4;
+constexpr const char *ACCOUNT_URL_BREWTENDO = "https://%s%saccount.brewtendo.org/v%u/api/";
+constexpr const char *ACCOUNT_URL_PRETENDO = "https://%s%saccount.pretendo.cc/v%u/api/";
+
+// Inkay's write_string: whole words, then a read-modify-write for the tail.
+void writeIosuString(uint32_t addr, const char *str) {
+    size_t len = strlen(str) + 1;
+    size_t whole = len - len % 4;
+    for (size_t i = 0; i < whole; i += 4) {
+        uint32_t w;
+        memcpy(&w, str + i, 4);
+        Mocha_IOSUKernelWrite32(addr + i, w);
+    }
+    if (len % 4) {
+        uint32_t w = 0;
+        Mocha_IOSUKernelRead32(addr + whole, &w);
+        memcpy(&w, str + whole, len % 4);
+        Mocha_IOSUKernelWrite32(addr + whole, w);
+    }
+}
+
 bool gReadFailed = false;
 
 Network detectNetwork() {
@@ -163,6 +190,9 @@ void initializeOnce() {
     if (!Config::connect_to_network) {
         return;
     }
+
+    writeIosuString(ACCOUNT_URL_ADDR, gNetwork == Network::Brewtendo ? ACCOUNT_URL_BREWTENDO
+                                                                     : ACCOUNT_URL_PRETENDO);
 
     if (FunctionPatcher_InitLibrary() != FUNCTION_PATCHER_RESULT_SUCCESS) {
         notifyFailure("FunctionPatcher unavailable, network patches not applied");

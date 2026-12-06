@@ -31,8 +31,10 @@ typedef struct {
  * The two .bss entries Inkay/Bnkay patch at runtime (0xE24B8A24 nppl policy
  * list URL, 0xE31930D4 account API format string) are intentionally absent:
  * at boot time .bss has not been populated yet. The policy-list URL is
- * rebuilt from the (patched) nppl hostname in .rodata; the account API
- * format string is handled by a pattern search, see ACCOUNT_URL_* below.
+ * rebuilt from the (patched) nppl hostname in .rodata. The account API
+ * format string gets a best-effort pattern search here (see ACCOUNT_URL_*
+ * below), but on hardware that did not catch it; the companion module writes
+ * the .bss copy at runtime, as Inkay/Bnkay do.
  */
 
 /* Brewtendo Network (from BrewtendoNetwork/Bnkay, TVii entries ignored).

@@ -51,6 +51,7 @@ struct State {
     std::vector<std::string> messages;
     Screen afterResult = Screen::Main;
     bool exiting = false;
+    bool restartAfterResult = false; // Result screen's A restarts the console
     BootStatus boot;
 };
 
@@ -354,14 +355,15 @@ void frameConfirmUnlink(State &s, uint32_t btn) {
         std::string err;
         int oldTag = u.tag;
         if (unlinkLive(u, err)) {
-            nextUntagged(s); // tags the now-unlinked user with the boot network
             showResult(s, {"Unlinked " + u.name + ".",
                            std::string("The old account was saved to the ") + networkName(oldTag) + " slot.",
                            "",
-                           "Choose Exit to restart the console. Then link a new",
-                           "account from the Wii U Menu's user settings, and save",
-                           "it to its network's slot here."},
+                           "The console restarts now so the change sticks. Then",
+                           "link a new account from the Wii U Menu's user",
+                           "settings, and save it to its network's slot here."},
                        Screen::User);
+            // Account Swap restarts right after unlinking; do the same.
+            s.restartAfterResult = true;
         } else {
             showResult(s, {"Unlink failed: " + err}, Screen::User);
         }
@@ -381,6 +383,10 @@ void frameConfirmUnlink(State &s, uint32_t btn) {
 
 void frameResult(State &s, uint32_t btn) {
     if (btn & (VPAD_BUTTON_A | VPAD_BUTTON_B)) {
+        if (s.restartAfterResult) {
+            requestExit(s);
+            return;
+        }
         s.screen = s.afterResult;
         return;
     }
@@ -391,7 +397,7 @@ void frameResult(State &s, uint32_t btn) {
         if (row >= 15) break;
         ui::line(row++, m);
     }
-    ui::line(15, "A: continue");
+    ui::line(15, s.restartAfterResult ? "A: restart now" : "A: continue");
     ui::end();
 }
 
