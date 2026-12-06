@@ -4,13 +4,13 @@
 
 `brewtendo.org` is one character longer than `nintendo.net`, so most Brewtendo URLs (taken from Bnkay) are one character too long.
 
-## Current state
+## Before the change (Bnkay's URLs, up to v1.3.0)
 
-21 of the 26 entries are one character over the Nintendo original. The five that fit are the three `ecs`/`nus.wup.sh` entries and the two `idbe-wup` entries, which still point at Nintendo.
+21 of the 26 entries were one character over the Nintendo original. The five that fit were the three `ecs`/`nus.wup.sh` entries and the two `idbe-wup` entries, which still point at Nintendo.
 
-Most of the 21 still work by luck, because the extra byte lands in the zero padding after the original string. Six do not, and spill into the next string:
+Most of the 21 still worked by luck, because the extra byte landed in the zero padding after the original string. Six did not, and spilled into the next string:
 
-| Address | Current URL | What it runs into |
+| Address | Old URL | What it ran into |
 |---|---|---|
 | `0xE2282550` | `http://pushmore.wup.shop.brewtendo.org/pushmore/r/%s` | the `pushmo` URL at `0xE2282584`, directly after it (seen on hardware as a combined URL) |
 | `0xE229A0D0` | `http://npns-dev.c.app.brewtendo.org/bst2.dat` | unknown data |
@@ -19,16 +19,16 @@ Most of the 21 still work by luck, because the extra byte lands in the zero padd
 | `0xE22B3F70` | `https://ias.c.shop.brewtendo.org/ias/services/IdentityAuthenticationSOAP` | unknown data |
 | `0xE22B3FBC` | `https://cas.c.shop.brewtendo.org/cas/services/CatalogingSOAP` | unknown data |
 
-## Suggested replacements (not applied)
+## Replacements (applied after v1.3.0)
 
 These follow the pattern Bnkay already uses for `ecs.wup.sh`:
 
 - `shop` becomes `sh`.
 - `app.` and `cdn.` are dropped.
 
-Every suggested URL is no longer than the Nintendo original, so none of them depends on padding.
+Every new URL is no longer than the Nintendo original, so none of them depends on padding.
 
-| Address | Suggested URL | Length (Nintendo → new) |
+| Address | New URL | Length (Nintendo → new) |
 |---|---|---|
 | `0xE2282550` | `http://pushmore.wup.sh.brewtendo.org/pushmore/r/%s` | 51 → 50 |
 | `0xE229A0A0` | `http://npns-dev.c.brewtendo.org/bst.dat` | 42 → 39 |
@@ -51,7 +51,7 @@ Every suggested URL is no longer than the Nintendo original, so none of them dep
 | `0xE22B3FBC` | `https://cas.c.sh.brewtendo.org/cas/services/CatalogingSOAP` | 59 → 58 |
 | `0xE22B3FFC` | `https://nus.c.sh.brewtendo.org/nus/services/NetUpdateSOAP` | 58 → 57 |
 
-These entries stay as they are:
+These entries were left as they are:
 
 - `0xE2282DB4`, `0xE22830A0`, `0xE22830E0` (`ecs`/`nus.wup.sh`): they already fit.
 - `0xE22AB2D8`, `0xE22AB358` (`idbe-wup`): they still point at Nintendo.
@@ -59,9 +59,9 @@ These entries stay as they are:
 
 ## Caveat: the names must exist on Brewtendo's servers
 
-Public DNS has nameservers for `brewtendo.org` but no address records, even for the hosts Bnkay uses today, like `ecs.wup.sh.brewtendo.org`. So no name, current or suggested, could be confirmed from here.
+Public DNS has nameservers for `brewtendo.org` but no address records, even for the hosts Bnkay uses today, like `ecs.wup.sh.brewtendo.org`. So no name, old or new, could be confirmed from here.
 
-Before these names are used, whoever runs Brewtendo's DNS has to add them, and the servers have to answer to them.
+Whoever runs Brewtendo's DNS has to add the new names, and the servers have to answer to them; until then, the Brewtendo profile's IOSU services will not connect.
 
 ## How the lengths were derived
 

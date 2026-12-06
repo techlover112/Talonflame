@@ -35,33 +35,36 @@ typedef struct {
  * format string is handled by a pattern search, see ACCOUNT_URL_* below.
  */
 
-/* Brewtendo Network (from BrewtendoNetwork/Bnkay, TVii entries ignored) */
+/* Brewtendo Network (from BrewtendoNetwork/Bnkay, TVii entries ignored).
+ * Hostnames shortened so each URL is no longer than the Nintendo string it
+ * replaces; see docs/brewtendo-url-lengths.md. n.app is unchanged: it fits
+ * in its slot's padding and is what the companion/switcher detect. */
 static const url_patch url_patches_brewtendo[] = {
-    {0xE2282550, "http://pushmore.wup.shop.brewtendo.org/pushmore/r/%s"},
-    {0xE229A0A0, "http://npns-dev.c.app.brewtendo.org/bst.dat"},
-    {0xE229A0D0, "http://npns-dev.c.app.brewtendo.org/bst2.dat"},
-    {0xE2281964, "https://tagaya.wup.shop.brewtendo.org/tagaya/versionlist/%s/%s/%s"},
-    {0xE22819B4, "https://tagaya.wup.shop.brewtendo.org/tagaya/versionlist/%s/%s/latest_version"},
-    {0xE2282584, "http://pushmo.wup.shop.brewtendo.org/pushmo/d/%s/%u"},
-    {0xE22825B8, "http://pushmo.wup.shop.brewtendo.org/pushmo/c/%u/%u"},
+    {0xE2282550, "http://pushmore.wup.sh.brewtendo.org/pushmore/r/%s"},
+    {0xE229A0A0, "http://npns-dev.c.brewtendo.org/bst.dat"},
+    {0xE229A0D0, "http://npns-dev.c.brewtendo.org/bst2.dat"},
+    {0xE2281964, "https://tagaya.wup.sh.brewtendo.org/tagaya/versionlist/%s/%s/%s"},
+    {0xE22819B4, "https://tagaya.wup.sh.brewtendo.org/tagaya/versionlist/%s/%s/latest_version"},
+    {0xE2282584, "http://pushmo.wup.sh.brewtendo.org/pushmo/d/%s/%u"},
+    {0xE22825B8, "http://pushmo.wup.sh.brewtendo.org/pushmo/c/%u/%u"},
     {0xE2282DB4, "https://ecs.wup.sh.brewtendo.org/ecs/services/ECommerceSOAP"},
     {0xE22830A0, "https://ecs.wup.sh.brewtendo.org/ecs/services/ECommerceSOAP"},
     {0xE22830E0, "https://nus.wup.sh.brewtendo.org/nus/services/NetUpdateSOAP"},
-    {0xE2299990, "nppl.app.brewtendo.org"},
-    {0xE229A600, "https://pls.wup.shop.brewtendo.org/pls/upload"},
-    {0xE229A6AC, "https://npvk-dev.app.brewtendo.org/reports"},
-    {0xE229A6D8, "https://npvk.app.brewtendo.org/reports"},
-    {0xE229B1F4, "https://npts.app.brewtendo.org/p01/tasksheet/%s/%s/%s/%s?c=%s&l=%s"},
-    {0xE229B238, "https://npts.app.brewtendo.org/p01/tasksheet/%s/%s/%s?c=%s&l=%s"},
+    {0xE2299990, "nppl.brewtendo.org"},
+    {0xE229A600, "https://pls.wup.sh.brewtendo.org/pls/upload"},
+    {0xE229A6AC, "https://npvk-dev.brewtendo.org/reports"},
+    {0xE229A6D8, "https://npvk.brewtendo.org/reports"},
+    {0xE229B1F4, "https://npts.brewtendo.org/p01/tasksheet/%s/%s/%s/%s?c=%s&l=%s"},
+    {0xE229B238, "https://npts.brewtendo.org/p01/tasksheet/%s/%s/%s?c=%s&l=%s"},
     {0xE22AB2D8, "https://idbe-wup.cdn.nintendo.net/icondata/%02X/%016llX.idbe"},
-    {0xE22AB318, "https://idbe-ctr.cdn.brewtendo.org/icondata/%02X/%016llX.idbe"},
+    {0xE22AB318, "https://idbe-ctr.brewtendo.org/icondata/%02X/%016llX.idbe"},
     {0xE22AB358, "https://idbe-wup.cdn.nintendo.net/icondata/%02X/%016llX-%d.idbe"},
-    {0xE22AB398, "https://idbe-ctr.cdn.brewtendo.org/icondata/%02X/%016llX-%d.idbe"},
-    {0xE22B3EF8, "https://ecs.c.shop.brewtendo.org"},
-    {0xE22B3F30, "https://ecs.c.shop.brewtendo.org/ecs/services/ECommerceSOAP"},
-    {0xE22B3F70, "https://ias.c.shop.brewtendo.org/ias/services/IdentityAuthenticationSOAP"},
-    {0xE22B3FBC, "https://cas.c.shop.brewtendo.org/cas/services/CatalogingSOAP"},
-    {0xE22B3FFC, "https://nus.c.shop.brewtendo.org/nus/services/NetUpdateSOAP"},
+    {0xE22AB398, "https://idbe-ctr.brewtendo.org/icondata/%02X/%016llX-%d.idbe"},
+    {0xE22B3EF8, "https://ecs.c.sh.brewtendo.org"},
+    {0xE22B3F30, "https://ecs.c.sh.brewtendo.org/ecs/services/ECommerceSOAP"},
+    {0xE22B3F70, "https://ias.c.sh.brewtendo.org/ias/services/IdentityAuthenticationSOAP"},
+    {0xE22B3FBC, "https://cas.c.sh.brewtendo.org/cas/services/CatalogingSOAP"},
+    {0xE22B3FFC, "https://nus.c.sh.brewtendo.org/nus/services/NetUpdateSOAP"},
     {0xE229DE0C, "n.app.brewtendo.org"},
 };
 
