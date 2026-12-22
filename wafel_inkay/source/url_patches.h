@@ -71,9 +71,7 @@ static const url_patch url_patches_brewtendo[] = {
 
 /* Pretendo profile: eShop, SpotPass and icon data on theelijohnson.cc,
  * n.app and the account server (below) on Pretendo Network. Each URL is no
- * longer than the Nintendo string it replaces, except the four idbe ones:
- * they are 4 characters over, and their 64-byte slots sit back to back, so
- * the first three run into the next. The names are deliberate. */
+ * longer than the Nintendo string it replaces. */
 static const url_patch url_patches_pretendo[] = {
     {0xE2282550, "http://pushmore.shop.theelijohnson.cc/pushmore/r/%s"},
     {0xE229A0A0, "http://npns-dev.theelijohnson.cc/bst.dat"},
@@ -91,10 +89,10 @@ static const url_patch url_patches_pretendo[] = {
     {0xE229A6D8, "https://npvk.theelijohnson.cc/reports"},
     {0xE229B1F4, "https://npts.theelijohnson.cc/p01/tasksheet/%s/%s/%s/%s?c=%s&l=%s"},
     {0xE229B238, "https://npts.theelijohnson.cc/p01/tasksheet/%s/%s/%s?c=%s&l=%s"},
-    {0xE22AB2D8, "https://idbe-wup.cdn.theelijohnson.cc/icondata/%02X/%016llX.idbe"},
-    {0xE22AB318, "https://idbe-ctr.cdn.theelijohnson.cc/icondata/%02X/%016llX.idbe"},
-    {0xE22AB358, "https://idbe-wup.cdn.theelijohnson.cc/icondata/%02X/%016llX-%d.idbe"},
-    {0xE22AB398, "https://idbe-ctr.cdn.theelijohnson.cc/icondata/%02X/%016llX-%d.idbe"},
+    {0xE22AB2D8, "https://idbe-wup.theelijohnson.cc/icondata/%02X/%016llX.idbe"},
+    {0xE22AB318, "https://idbe-ctr.theelijohnson.cc/icondata/%02X/%016llX.idbe"},
+    {0xE22AB358, "https://idbe-wup.theelijohnson.cc/icondata/%02X/%016llX-%d.idbe"},
+    {0xE22AB398, "https://idbe-ctr.theelijohnson.cc/icondata/%02X/%016llX-%d.idbe"},
     {0xE22B3EF8, "https://ecs.c.theelijohnson.cc"},
     {0xE22B3F30, "https://ecs.c.theelijohnson.cc/ecs/services/ECommerceSOAP"},
     {0xE22B3F70, "https://ias.c.theelijohnson.cc/ias/services/IdentityAuthenticationSOAP"},

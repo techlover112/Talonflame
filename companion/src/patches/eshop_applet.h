@@ -29,7 +29,9 @@
 #pragma once
 
 #ifndef BASEURL_REESHOP
-// depricated, since well it didnt work like i intended it.
+// Domain of the eShop server for the Pretendo profile. The storefront page is
+// loaded from ninja.shop.<this>; the plugin's url_patches.h sends ECS and the
+// other shop services to the same domain.
 #define BASEURL_REESHOP "theelijohnson.cc"
 
 #endif

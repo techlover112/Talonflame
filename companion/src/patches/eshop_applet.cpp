@@ -29,6 +29,7 @@
 */
 
 #include "config.h"
+#include "eshop_applet.h"
 #include "olv_urls.h"
 #include "utils/logger.h"
 #include "utils/replace_mem.h"
@@ -44,8 +45,12 @@
 #include "ca_pem.h" // generated at buildtime
 
 constexpr char wave_original[] = "https://ninja.wup.shop.nintendo.net/ninja/wood_index.html?";
-constexpr char wave_new[] = "http://samurai.wup.shop." NETWORK_BASEURL "/ninja/wood_index.html?";
+constexpr char wave_new[] = "https://ninja.shop." BASEURL_REESHOP "/ninja/wood_index.html?";
 constexpr char wave_new_reeshop[] =  "https://samurai.wup.s.brewtendo.org/ninja/wood_index.html?";
+
+// replace() copies the new string over the original in place.
+static_assert(sizeof(wave_new) <= sizeof(wave_original), "eShop start URL is too long");
+static_assert(sizeof(wave_new_reeshop) <= sizeof(wave_original), "eShop start URL is too long");
 
 
 struct eshop_allowlist {
@@ -63,8 +68,8 @@ constexpr struct eshop_allowlist original_entry = {
 };
 
 constexpr struct eshop_allowlist new_entry = {
-    .scheme = "http",
-    .domain = "samurai.wup.shop." NETWORK_BASEURL,
+    .scheme = "https",
+    .domain = "ninja.shop." BASEURL_REESHOP,
     .path = "",
     .flags = {1, 1, 1, 1, 0},
 };
