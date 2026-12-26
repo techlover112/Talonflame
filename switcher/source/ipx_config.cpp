@@ -38,8 +38,6 @@ IpxConfig ipxLoad(const char *path) {
         matches++;
         cfg.offset = (long)i;
         cfg.profile = rd32(p + 0x0C);
-        cfg.ssl_mode = rd32(p + 0x10);
-        cfg.flags = rd32(p + 0x14);
     }
 
     if (matches != 1) {
@@ -47,7 +45,7 @@ IpxConfig ipxLoad(const char *path) {
                                  : "multiple config blocks in wafel_inkay.ipx";
         return cfg;
     }
-    if (cfg.profile > TLNF_PROFILE_PRETENDO || cfg.ssl_mode > TLNF_SSL_LEGACY) {
+    if (cfg.profile > TLNF_PROFILE_PRETENDO) {
         cfg.error = "config block in wafel_inkay.ipx has invalid values";
         return cfg;
     }
@@ -55,7 +53,7 @@ IpxConfig ipxLoad(const char *path) {
     return cfg;
 }
 
-bool ipxSave(IpxConfig &cfg, uint32_t profile, uint32_t ssl_mode, const char *path) {
+bool ipxSave(IpxConfig &cfg, uint32_t profile, const char *path) {
     if (!cfg.found) {
         return false;
     }
@@ -64,9 +62,8 @@ bool ipxSave(IpxConfig &cfg, uint32_t profile, uint32_t ssl_mode, const char *pa
         cfg.error = "could not open wafel_inkay.ipx for writing";
         return false;
     }
-    uint32_t fields[2] = {profile, ssl_mode};
     bool ok = fseek(f, cfg.offset + 0x0C, SEEK_SET) == 0 &&
-              fwrite(fields, 4, 2, f) == 2;
+              fwrite(&profile, 4, 1, f) == 1;
     if (fclose(f) != 0) {
         ok = false;
     }
@@ -76,7 +73,7 @@ bool ipxSave(IpxConfig &cfg, uint32_t profile, uint32_t ssl_mode, const char *pa
     }
 
     IpxConfig check = ipxLoad(path);
-    if (!check.found || check.profile != profile || check.ssl_mode != ssl_mode) {
+    if (!check.found || check.profile != profile) {
         cfg.error = "wafel_inkay.ipx verification failed after writing";
         return false;
     }

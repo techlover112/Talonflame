@@ -62,22 +62,20 @@
  *
  * Patch summary by profile:
  *
- *                       URL patches     account URL     SSL verify patch
- *     NINTENDO          none            none            applied
- *     BREWTENDO         Brewtendo set   brewtendo.org   applied
- *     PRETENDO          Pretendo set    pretendo.cc     applied
+ *                       URL patches     account URL
+ *     NINTENDO          none            none
+ *     BREWTENDO         Brewtendo set   brewtendo.org
+ *     PRETENDO          Pretendo set    pretendo.cc
  *
- *   The SSL patch is identical for all three profiles (one 32-bit write),
- *   unless TLNF_FLAG_NO_SSL_PATCH is set in the config.
+ *   Unlike Inkay, IOS-NET's certificate verification is left alone: servers
+ *   must present a chain the console already trusts.
  *
  * Firmware:
  *
  *   ISFShax only supports 5.5.x. Addresses are for 5.5.x. wafel_core sets
  *   its own is_55x flag; we repeat the cheap MCP-entrypoint check and bail
  *   out entirely if it does not match, so a wrong firmware is never
- *   patched. The 5.5.5+ vs 5.5.0-5.5.4 SSL patch site is selected by
- *   tlnf_config.ssl_mode, which the switcher app fills in from
- *   MCP_GetSystemVersion() (IOSU cannot easily ask that pre-MMU).
+ *   patched.
  *
  * TVii:
  *
@@ -159,13 +157,6 @@ static uintptr_t vaddr_to_paddr(uint32_t vaddr, uint32_t len)
  *     string's alignment padding.
  *   - Return 0 on success, -1 on failure (logged).
  *
- * write_u32(vaddr, value)
- *   - Translate, then memcpy16() the 4 bytes. Same return convention.
- *
- * read_u32(vaddr)
- *   - Translate and read32(); returns 0 if translation fails. Used only for
- *     logging / "already patched" checks.
- *
  * No cache maintenance is needed: we run pre-MMU with caches off for this
  * region, and wafel_core invalidates the I-cache after all plugins return.
  */
@@ -189,27 +180,6 @@ static int write_string(uint32_t vaddr, const char *str)
     memcpy(buf, str, len);
     memcpy16((void *)pa, buf, even);
     return 0;
-}
-
-static int write_u32(uint32_t vaddr, uint32_t value)
-{
-    uintptr_t pa = vaddr_to_paddr(vaddr, sizeof(value));
-    if (!pa) {
-        return -1;
-    }
-    memcpy16((void *)pa, &value, sizeof(value));
-    return 0;
-}
-
-static uint32_t read_u32(uint32_t vaddr)
-{
-    uintptr_t pa = vaddr_to_paddr(vaddr, sizeof(uint32_t));
-    if (!pa) {
-        return 0;
-    }
-    uint32_t value;
-    memcpy16(&value, (const void *)pa, sizeof(value));
-    return value;
 }
 
 /* ============================================================================
@@ -290,17 +260,15 @@ static int firmware_is_55x(void)
  * ============================================================================
  *
  * config_valid()
- *   - struct_version == 1, profile in range, ssl_mode in range. On failure:
- *     log and fall back to the Nintendo profile (no URL patches); the SSL
- *     patch is still applied, as it is for every profile.
+ *   - struct_version == 1 and profile in range. On failure: log and fall
+ *     back to the Nintendo profile (no patches).
  */
 static int config_valid(void)
 {
     /* The magic is deliberately not compared here: a second copy of it in
      * .rodata would make the switcher app's search of the .ipx ambiguous. */
     return tlnf_config.struct_version == 1 &&
-           tlnf_config.profile <= TLNF_PROFILE_PRETENDO &&
-           tlnf_config.ssl_mode <= TLNF_SSL_LEGACY;
+           tlnf_config.profile <= TLNF_PROFILE_PRETENDO;
 }
 
 /* ============================================================================
@@ -354,49 +322,7 @@ static void apply_network_patches(uint32_t profile)
 }
 
 /* ============================================================================
- * SECTION 7 — SSL certificate-verification patch (IOS-NET / NSSL)
- * ============================================================================
- *
- * apply_ssl_patch()
- *   Equivalent of Inkay's runtime block:
- *
- *       if (is555(get_console_os_version()))
- *           Mocha_IOSUKernelWrite32(0xE1019F78, 0xE3A00001); // mov r0, #1
- *       else
- *           Mocha_IOSUKernelWrite32(0xE1019E84, 0xE3A00001); // mov r0, #1
- *
- *   Here:
- *     - Pick NSSL_VERIFY_PATCH_ADDR_555 or _LEGACY from tlnf_config.ssl_mode.
- *     - Skip if TLNF_FLAG_NO_SSL_PATCH is set.
- *     - Log the original word, skip if it already equals the patch value,
- *       otherwise write_u32(addr, NSSL_VERIFY_PATCH_VALUE).
- *   Applied for ALL profiles, including Nintendo.
- */
-static void apply_ssl_patch(void)
-{
-    if (tlnf_config.flags & TLNF_FLAG_NO_SSL_PATCH) {
-        LOG("SSL patch disabled by config\n");
-        return;
-    }
-
-    uint32_t addr = (tlnf_config.ssl_mode == TLNF_SSL_LEGACY)
-                        ? NSSL_VERIFY_PATCH_ADDR_LEGACY
-                        : NSSL_VERIFY_PATCH_ADDR_555;
-
-    uint32_t orig = read_u32(addr);
-    LOG("SSL patch site %08lx holds %08lx\n", (unsigned long)addr, (unsigned long)orig);
-
-    if (orig == NSSL_VERIFY_PATCH_VALUE) {
-        LOG("SSL patch already present\n");
-        return;
-    }
-    if (write_u32(addr, NSSL_VERIFY_PATCH_VALUE) == 0) {
-        LOG("SSL patch applied\n");
-    }
-}
-
-/* ============================================================================
- * SECTION 8 — stroopwafel entry points
+ * SECTION 7 — stroopwafel entry points
  * ============================================================================
  *
  * kern_main()  — runs pre-MMU in kernel mode, before every IOSU module.
@@ -404,8 +330,7 @@ static void apply_ssl_patch(void)
  *   2. firmware_is_55x() or return.
  *   3. config_valid() or use the safe default.
  *   4. apply_network_patches(profile).
- *   5. apply_ssl_patch().
- *   6. Return (wafel_core continues boot and invalidates caches).
+ *   5. Return (wafel_core continues boot and invalidates caches).
  *
  * mcp_main()   — runs before MCP's main thread. Nothing to do; all patches
  *   are applied in kern_main. Kept because wafel_core calls it.
@@ -426,11 +351,9 @@ void kern_main(void)
     } else {
         LOG("config block invalid, falling back to Nintendo profile\n");
     }
-    LOG("profile=%lu ssl_mode=%lu flags=%08lx\n", (unsigned long)profile,
-        (unsigned long)tlnf_config.ssl_mode, (unsigned long)tlnf_config.flags);
+    LOG("profile=%lu\n", (unsigned long)profile);
 
     apply_network_patches(profile);
-    apply_ssl_patch();
 
     LOG("done\n");
 }

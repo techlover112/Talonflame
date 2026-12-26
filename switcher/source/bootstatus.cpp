@@ -4,7 +4,6 @@
 */
 #include "bootstatus.h"
 #include "tlnf_config.h"
-#include "url_patches.h"
 
 #include <mocha/mocha.h>
 
@@ -28,7 +27,7 @@ bool readIosuString(uint32_t addr, char *out, size_t size) {
 
 } // namespace
 
-BootStatus readBootStatus(uint32_t ssl_mode) {
+BootStatus readBootStatus() {
     BootStatus st;
 
     char host[32] = {};
@@ -44,12 +43,6 @@ BootStatus readBootStatus(uint32_t ssl_mode) {
         st.network = TLNF_PROFILE_NINTENDO;
     }
 
-    st.sslAddr = (ssl_mode == TLNF_SSL_LEGACY) ? NSSL_VERIFY_PATCH_ADDR_LEGACY
-                                               : NSSL_VERIFY_PATCH_ADDR_555;
-    if (Mocha_IOSUKernelRead32(st.sslAddr, &st.sslWord) != MOCHA_RESULT_SUCCESS) {
-        return st;
-    }
-    st.sslPatched = st.sslWord == NSSL_VERIFY_PATCH_VALUE;
     st.readable = true;
     return st;
 }
