@@ -23,18 +23,27 @@ enum tlnf_profile {
     TLNF_PROFILE_PRETENDO  = 2,
 };
 
+enum tlnf_ssl_mode {
+    TLNF_SSL_AUTO   = 0, /* assume FW >= 5.5.5 (every ISFShax console in practice) */
+    TLNF_SSL_LEGACY = 1, /* FW 5.5.0 - 5.5.4 */
+};
+
+#define TLNF_FLAG_NO_SSL_PATCH (1u << 0) /* skip the NSSL verify bypass */
+
 typedef struct {
     char     magic[TLNF_MAGIC_LEN]; /* "TLNFCFG1", NOT NUL-terminated */
     uint32_t struct_version;        /* 1 */
     uint32_t profile;               /* enum tlnf_profile */
-    uint32_t reserved[2];           /* unused; were ssl_mode and flags up to v1.3.0 */
+    uint32_t ssl_mode;              /* enum tlnf_ssl_mode */
+    uint32_t flags;                 /* TLNF_FLAG_* */
 } tlnf_config_t;
 
 /* File-offset layout (all fields big-endian in the .ipx file):
  *   +0x00 magic
  *   +0x08 struct_version
  *   +0x0C profile
- *   +0x10 reserved (kept so older .ipx files and switchers stay compatible)
+ *   +0x10 ssl_mode
+ *   +0x14 flags
  */
 
 extern volatile tlnf_config_t tlnf_config;

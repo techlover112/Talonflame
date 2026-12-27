@@ -13,5 +13,6 @@ volatile tlnf_config_t tlnf_config = {
     .magic          = {'T', 'L', 'N', 'F', 'C', 'F', 'G', '1'},
     .struct_version = 1,
     .profile        = TLNF_PROFILE_BREWTENDO,
-    .reserved       = {0, 0},
+    .ssl_mode       = TLNF_SSL_AUTO,
+    .flags          = 0,
 };

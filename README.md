@@ -6,7 +6,7 @@ Brewtendo/Pretendo network patches for Wii U consoles running **ISFShax**, plus 
 
 | Component | What it is | Goes on the SD card at |
 |---|---|---|
-| `wafel_inkay` | A stroopwafel plugin (`.ipx`). It applies Inkay's IOSU-side network URL patches once at boot, before IOSU starts. | `sd:/wiiu/ios_plugins/wafel_inkay.ipx` |
+| `wafel_inkay` | A stroopwafel plugin (`.ipx`). It applies Inkay's IOSU-side patches (network URLs and the SSL certificate-check patch) once at boot, before IOSU starts. | `sd:/wiiu/ios_plugins/wafel_inkay.ipx` |
 | `switcher` | **Talonflame Switcher**, an Aroma app (`.wuhb`). It picks the boot network and swaps each user's `account.dat`. | `sd:/wiiu/apps/talonflame/talonflame.wuhb` |
 | `companion` | **Talonflame Companion**, an Aroma module (`.wms`). It applies Inkay's patches to the Wii U's own software: DNS, eShop, Miiverse, account settings, and game matchmaking and peer-to-peer. | `sd:/wiiu/environments/aroma/modules/talonflame_companion.wms` |
 
@@ -30,11 +30,11 @@ The URLs come from [BrewtendoNetwork/Bnkay](https://github.com/BrewtendoNetwork/
 
 ## Network profiles
 
-| Profile | URL patches |
-|---|---|
-| Nintendo Network | none |
-| Brewtendo Network | Brewtendo URLs |
-| Pretendo Network | Pretendo URLs |
+| Profile | URL patches | SSL certificate-check patch |
+|---|---|---|
+| Nintendo Network | none | applied |
+| Brewtendo Network | Brewtendo URLs | applied |
+| Pretendo Network | Pretendo URLs | applied |
 
 The profile is stored in a small config block inside `wafel_inkay.ipx` (see `wafel_inkay/source/tlnf_config.h`). The switcher rewrites that block in place on the SD card. Patches are applied at boot, so **a change only takes effect after a restart**. Exiting the switcher restarts the console for you.
 
@@ -44,6 +44,7 @@ After you turn the console off, it enters standby mode (yellow power light) a fe
 
 `wafel_inkay` patches IOSU every time it boots, standby included. So in standby, the console gets:
 
+- the SSL certificate-check patch (confirmed working on hardware)
 - the eShop backend URLs: ECS, NUS, IAS, CAS, tagaya and PLS
 - the SpotPass URLs: task sheets, the policy-list host, npns, pushmo and npvk
 
@@ -60,7 +61,15 @@ Inkay runs on the PPC side after boot and pokes IOSU memory through Mocha. `wafe
   - The account-API URL format string is replaced at its source by a search over fw.img for `https://%s%saccount.nintendo.net/v%u/api/`.
 - No "policy list refresh" poke is needed, because nothing has been fetched yet.
 - On a firmware other than 5.5.x, the plugin applies nothing.
-- Inkay's SSL patch, which turns off IOSU's certificate checks, is not included. Every server must present a certificate chain the console already trusts, and the console's clock must be right for that certificate to be valid.
+
+### SSL patch site
+
+The SSL patch is one 32-bit write (`mov r0, #1`). Its address depends on the firmware:
+
+- 5.5.5 and later: `0xE1019F78`
+- 5.5.0–5.5.4: `0xE1019E84`
+
+IOSU can't easily read the system version this early in boot, so the switcher detects it with `MCP_GetSystemVersion()` and stores the right mode in the config block. A fresh `.ipx` assumes 5.5.5 or later. On 5.5.0–5.5.4, open the switcher once and choose **Apply**.
 
 ## Switcher: accounts
 

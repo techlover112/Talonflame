@@ -41,6 +41,7 @@ enum class Screen { Tagging, Main, Accounts, User, ConfirmUnlink, Result, Fatal 
 struct State {
     Screen screen = Screen::Main;
     IpxConfig ipx;
+    uint32_t wantedSslMode = TLNF_SSL_AUTO;
     std::string fwString;
     std::vector<User> users;
     int cursor = 0;
@@ -80,10 +81,13 @@ void detectFirmware(State &s) {
     }
     if (!ok) {
         s.fwString = "unknown";
+        s.wantedSslMode = TLNF_SSL_AUTO;
         return;
     }
     s.fwString = std::to_string(ver.major) + "." + std::to_string(ver.minor) + "." +
                  std::to_string(ver.patch) + ver.region;
+    bool is555plus = ver.major == 5 && ver.minor == 5 && ver.patch >= 5;
+    s.wantedSslMode = is555plus ? TLNF_SSL_AUTO : TLNF_SSL_LEGACY;
 }
 
 // Users whose live account.dat network is unknown. Unlinked users work on any
@@ -150,7 +154,7 @@ void applyNetwork(State &s, int target) {
         }
     }
 
-    if (!ipxSave(s.ipx, (uint32_t)target)) {
+    if (!ipxSave(s.ipx, (uint32_t)target, s.wantedSslMode)) {
         out.insert(out.begin(), "Network NOT changed: " + s.ipx.error);
     } else {
         out.insert(out.begin(), std::string("Network set to ") + networkName(target) + ".");
@@ -220,12 +224,19 @@ void frameMain(State &s, uint32_t btn) {
     drawCursor(7, s.cursor == 3, "Exit (restarts the console)");
     if (!s.ipx.found) {
         ui::line(10, "Warning: " + s.ipx.error);
+    } else if (s.ipx.ssl_mode != s.wantedSslMode) {
+        ui::line(10, "Note: SSL patch site does not match this firmware;");
+        ui::line(11, "      Apply will correct it.");
     }
     if (!s.boot.readable) {
         ui::line(13, "This boot: patch status unavailable (no Mocha access)");
     } else {
-        ui::line(13, std::string("This boot: ") +
-                         (s.boot.network >= 0 ? networkName(s.boot.network) : "unknown"));
+        char buf[80];
+        snprintf(buf, sizeof(buf), "This boot: %s, SSL patch %s (%08lX @ %08lX)",
+                 s.boot.network >= 0 ? networkName(s.boot.network) : "unknown",
+                 s.boot.sslPatched ? "ACTIVE" : "MISSING",
+                 (unsigned long)s.boot.sslWord, (unsigned long)s.boot.sslAddr);
+        ui::line(13, buf);
     }
     ui::line(15, "Up/Down: move   Left/Right: change   A: select");
     ui::end();
@@ -428,7 +439,7 @@ int main(int argc, char **argv) {
         s.messages = {"Could not start:", err};
         s.screen = Screen::Fatal;
     } else {
-        s.boot = readBootStatus();
+        s.boot = readBootStatus(s.wantedSslMode);
         s.users = enumerateUsers();
         s.tagIndex = nextUntagged(s);
         if (s.tagIndex >= 0) {

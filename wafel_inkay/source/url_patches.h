@@ -108,4 +108,10 @@ static const url_patch url_patches_pretendo[] = {
 #define ACCOUNT_URL_BREWTENDO "https://%s%saccount.brewtendo.org/v%u/api/"
 #define ACCOUNT_URL_PRETENDO  "https://%s%saccount.pretendo.cc/v%u/api/"
 
+/* IOS-NET NSSL certificate-verification bypass ("NoSSL"), from Inkay:
+ * one `mov r0, #1`. The location moved in 5.5.5. */
+#define NSSL_VERIFY_PATCH_ADDR_555    0xE1019F78u /* FW >= 5.5.5 */
+#define NSSL_VERIFY_PATCH_ADDR_LEGACY 0xE1019E84u /* FW 5.5.0 - 5.5.4 */
+#define NSSL_VERIFY_PATCH_VALUE       0xE3A00001u /* mov r0, #1 */
+
 #endif /* URL_PATCHES_H */
