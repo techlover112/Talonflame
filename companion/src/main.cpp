@@ -38,6 +38,7 @@
 #include "patches/olv_applet.h"
 #include "patches/olv_urls.h"
 #include "utils/logger.h"
+#include "utils/proxy_ca.h"
 
 #include <wums.h>
 
@@ -188,6 +189,18 @@ void initializeOnce() {
     Config::plugin_is_loaded = true;
 
     if (!Config::connect_to_network) {
+        // Proxy builds still add the mitmproxy CA to the browsers, so Nintendo
+        // Network traffic can be inspected. No address is changed.
+        if (proxyCaOnly()) {
+            if (FunctionPatcher_InitLibrary() != FUNCTION_PATCHER_RESULT_SUCCESS) {
+                notifyFailure("FunctionPatcher unavailable, mitmproxy CA not added");
+                return;
+            }
+            patchEshop();
+            patchOlvApplet();
+            patchAccountSettings();
+            gPatchesInstalled = true;
+        }
         return;
     }
 

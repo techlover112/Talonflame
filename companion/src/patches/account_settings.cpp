@@ -31,6 +31,7 @@
 #include <vector>
 #include <optional>
 
+#include "utils/proxy_ca.h"
 #include "ca_pem.h" // generated at buildtime
 
 #define ACCOUNT_SETTINGS_TID_J 0x000500101004B000
@@ -86,7 +87,7 @@ DECL_FUNCTION(int, FSOpenFile_accSettings, FSClient *client, FSCmdBlock *block, 
         return real_FSOpenFile_accSettings(client, block, path, mode, handle, error);
     }
 
-    if (!Config::connect_to_network) {
+    if (!Config::connect_to_network && !proxyCaOnly()) {
         DEBUG_FUNCTION_LINE_VERBOSE("Bnkay: account settings patches skipped.");
         return real_FSOpenFile_accSettings(client, block, path, mode, handle, error);
     }
@@ -111,6 +112,14 @@ DECL_FUNCTION(FSStatus, FSReadFile_accSettings, FSClient *client, FSCmdBlock *bl
     }
 
     if (rootca_pem_handle && *rootca_pem_handle == handle) {
+        if (proxyCaOnly()) {
+            FSStatus ret = real_FSReadFile_accSettings(client, block, buffer, size, count, handle, unk1, flags);
+            rootca_pem_handle.reset(); // only the start of the file changes
+            if (ret <= 0 || !overlayFirstCert(buffer, size * (uint32_t) ret, (const char *) ca_pem)) {
+                DEBUG_FUNCTION_LINE("Talonflame: could not add the mitmproxy CA");
+            }
+            return ret;
+        }
         strlcpy((char *) buffer, (const char *) ca_pem, size * count);
         return (FSStatus) count;
     }

@@ -136,7 +136,7 @@ all	:	  $(OUTPUT).wms
 $(OUTPUT).wms	:	$(OUTPUT).elf
 $(OUTPUT).elf	:   $(OFILES)
 
-$(OFILES_SRC)	: $(HFILES_BIN)
+$(OFILES_SRC)	: $(HFILES_BIN) mitmproxy_ca.h
 
 #-------------------------------------------------------------------------------
 # you need a rule like this for each extension you use as binary data
@@ -155,6 +155,10 @@ endif
 .PHONY: FORCE
 ca.pem	:	FORCE
 	@cat $(CA_PARTS) > $@.tmp
+	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
+
+mitmproxy_ca.h	:	FORCE
+	@echo '#define TLNF_MITMPROXY_CA $(if $(filter 1,$(MITMPROXY_CA)),1,0)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 %.pem.o	%_pem.h :	%.pem

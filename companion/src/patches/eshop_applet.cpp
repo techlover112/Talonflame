@@ -42,6 +42,7 @@
 #include <coreinit/filesystem.h>
 #include <nsysnet/nssl.h>
 
+#include "utils/proxy_ca.h"
 #include "ca_pem.h" // generated at buildtime
 
 constexpr char wave_original[] = "https://ninja.wup.shop.nintendo.net/ninja/wood_index.html?";
@@ -89,12 +90,12 @@ DECL_FUNCTION(int, FSOpenFile_eShop, FSClient *client, FSCmdBlock *block, char *
               int error) {
     const char *initialOma = "vol/content/initial.oma";
 
-    if (!Config::connect_to_network) {
+    if (!Config::connect_to_network && !proxyCaOnly()) {
         DEBUG_FUNCTION_LINE_VERBOSE("Bnkay: eShop patches skipped.");
         return real_FSOpenFile_eShop(client, block, path, mode, handle, error);
     }
 
-    if (strcmp(initialOma, path) == 0) {
+    if (Config::connect_to_network && strcmp(initialOma, path) == 0) {
         //below is a hacky (yet functional!) way to get Inkay to redirect URLs from the Miiverse applet
         //we do it when loading this file since it should only load once, preventing massive lag spikes as it searches all of MEM2 xD
 
@@ -131,6 +132,14 @@ DECL_FUNCTION(FSStatus, FSReadFile_eShop, FSClient *client, FSCmdBlock *block, u
     }
 
     if (rootca_pem_handle && *rootca_pem_handle == handle) {
+        if (proxyCaOnly()) {
+            FSStatus ret = real_FSReadFile_eShop(client, block, buffer, size, count, handle, unk1, flags);
+            rootca_pem_handle.reset(); // only the start of the file changes
+            if (ret <= 0 || !overlayFirstCert(buffer, size * (uint32_t) ret, (const char *) ca_pem)) {
+                DEBUG_FUNCTION_LINE("Talonflame: could not add the mitmproxy CA");
+            }
+            return ret;
+        }
         strlcpy((char *) buffer, (const char *) ca_pem, size * count);
         return (FSStatus) count;
     }
