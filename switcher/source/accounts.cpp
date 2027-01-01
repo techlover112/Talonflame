@@ -5,10 +5,12 @@
 #include "accounts.h"
 #include "fsutil.h"
 
+#include <coreinit/filesystem_fsa.h>
 #include <mocha/mocha.h>
 #include <nn/act.h>
 
 #include <cstdio>
+#include <cstdlib>
 
 #define SD_ROOT  "fs:/vol/external01/wiiu/talonflame"
 #define MLC_NAME "storage_mlc"
@@ -49,6 +51,50 @@ static std::string slotPath(const User &u, int net) {
 
 static std::string tagPath(const User &u) {
     return userDir(u) + "/current.txt";
+}
+
+// Last value of `key` in an account.dat ("Key=value" lines), empty if absent.
+static std::string accountValue(const std::vector<uint8_t> &data, const std::string &key) {
+    const std::string text(data.begin(), data.end());
+    const std::string prefix = key + "=";
+    std::string value;
+    for (size_t pos = 0; pos < text.size();) {
+        size_t end = text.find('\n', pos);
+        if (end == std::string::npos) {
+            end = text.size();
+        }
+        if (text.compare(pos, prefix.size(), prefix) == 0) {
+            value = text.substr(pos + prefix.size(), end - pos - prefix.size());
+            while (!value.empty() && (value.back() == '\r' || value.back() == ' ')) {
+                value.pop_back();
+            }
+        }
+        pos = end + 1;
+    }
+    return value;
+}
+
+// An account.dat exists for unlinked users too, just with an empty AccountId.
+static bool isLinked(const std::vector<uint8_t> &data) {
+    return !accountValue(data, "AccountId").empty();
+}
+
+static bool belongsTo(const User &u, const std::vector<uint8_t> &data) {
+    std::string pid = accountValue(data, "PersistentId");
+    return !pid.empty() && strtoul(pid.c_str(), nullptr, 16) == u.persistentId;
+}
+
+// Swapped files must reach the MLC before the console restarts.
+static void flushVolumes() {
+    FSAInit();
+    FSAClientHandle client = FSAAddClient(nullptr);
+    if (client <= 0) {
+        return;
+    }
+    Mocha_UnlockFSClientEx(client);
+    FSAFlushVolume(client, "/vol/external01");
+    FSAFlushVolume(client, "/vol/storage_mlc01");
+    FSADelClient(client);
 }
 
 std::string accountsInit() {
@@ -96,8 +142,15 @@ static std::string miiName(uint8_t slot) {
 
 void refreshUser(User &u) {
     for (int n = 0; n < NETWORK_COUNT; n++) {
-        u.hasSaved[n] = fsutil::exists(slotPath(u, n));
+        // A slot file without an account in it counts as empty.
+        std::vector<uint8_t> data;
+        u.hasSaved[n] = fsutil::readFile(slotPath(u, n), data) && isLinked(data);
     }
+    // Trust the live file over nn::act, which still reports the old account
+    // between a swap and the restart.
+    std::vector<uint8_t> live;
+    bool liveRead = fsutil::readFile(liveAccountPath(u), live) && !live.empty();
+    u.networkAccount = liveRead ? isLinked(live) : nn::act::IsNetworkAccountEx(u.slot);
     u.tag = -1;
     std::string t;
     if (fsutil::readText(tagPath(u), t)) {
@@ -106,6 +159,12 @@ void refreshUser(User &u) {
                 u.tag = n;
             }
         }
+    }
+    // A tag describes a linked account. Without one it is stale, and keeping
+    // it would mislabel whatever account gets linked next.
+    if (liveRead && !u.networkAccount && u.tag >= 0) {
+        std::remove(tagPath(u).c_str());
+        u.tag = -1;
     }
 }
 
@@ -119,7 +178,6 @@ std::vector<User> enumerateUsers() {
         u.slot = slot;
         u.persistentId = nn::act::GetPersistentIdEx(slot);
         u.name = miiName(slot);
-        u.networkAccount = nn::act::IsNetworkAccountEx(slot);
         refreshUser(u);
         users.push_back(u);
     }
@@ -135,11 +193,21 @@ bool setTag(User &u, int net) {
 }
 
 bool saveToSlot(User &u, int net, std::string &err) {
+    std::vector<uint8_t> live;
+    if (!fsutil::readFile(liveAccountPath(u), live) || live.empty()) {
+        err = "could not read account.dat";
+        return false;
+    }
+    // Never replace a saved account with a file that has no account in it.
+    if (!isLinked(live)) {
+        err = "this user has no linked account";
+        return false;
+    }
     if (!fsutil::makeDirs(userDir(u))) {
         err = "could not create " + userDir(u);
         return false;
     }
-    if (!fsutil::copyFile(liveAccountPath(u), slotPath(u, net))) {
+    if (!fsutil::writeFileVerified(slotPath(u, net), live)) {
         err = "could not copy account.dat to the SD card";
         return false;
     }
@@ -160,8 +228,10 @@ static bool writeLive(User &u, const std::vector<uint8_t> &data, std::string &er
         } else {
             err = "writing account.dat failed";
         }
+        flushVolumes();
         return false;
     }
+    flushVolumes();
     return true;
 }
 
@@ -171,16 +241,71 @@ bool restoreSlot(User &u, int net, std::string &err) {
         err = std::string("no saved ") + networkName(net) + " account for this user";
         return false;
     }
-    // The only copy kept of the account being swapped out is the one in its
-    // own network's slot.
-    if (u.tag >= 0 && u.tag != net && !saveToSlot(u, u.tag, err)) {
+    if (!isLinked(slotData)) {
+        err = std::string("the saved ") + networkName(net) + " file has no account in it";
         return false;
+    }
+    if (!belongsTo(u, slotData)) {
+        err = std::string("the saved ") + networkName(net) + " file is for a different user";
+        return false;
+    }
+
+    // The only copy kept of the account being swapped out is the one in its
+    // own network's slot, so it has to get there first. An unlinked user has
+    // nothing to keep.
+    std::vector<uint8_t> live;
+    if (fsutil::exists(liveAccountPath(u)) && !fsutil::readFile(liveAccountPath(u), live)) {
+        err = "could not read the current account.dat";
+        return false;
+    }
+    if (isLinked(live)) {
+        if (u.tag < 0) {
+            err = "mark which network the live account is for first";
+            return false;
+        }
+        if (u.tag != net && !saveToSlot(u, u.tag, err)) {
+            return false;
+        }
     }
     if (!writeLive(u, slotData, err)) {
         return false;
     }
+    u.networkAccount = true;
     setTag(u, net);
     return true;
+}
+
+std::vector<std::string> switchUser(User &u, int target) {
+    const std::string who = u.name + ": ";
+    const std::string net = networkName(target);
+    std::string err;
+
+    if (!u.networkAccount) {
+        if (!u.hasSaved[target]) {
+            return {who + "not linked, no saved " + net + " account"};
+        }
+        if (!restoreSlot(u, target, err)) {
+            return {who + err};
+        }
+        return {who + "linked to saved " + net + " account"};
+    }
+    if (u.tag == target) {
+        return {who + "already set up for " + net};
+    }
+    if (u.tag < 0) {
+        return {who + "network unknown, skipped"};
+    }
+    if (u.hasSaved[target]) {
+        if (!restoreSlot(u, target, err)) {
+            return {who + err};
+        }
+        return {who + "switched to saved " + net + " account"};
+    }
+    if (!saveToSlot(u, u.tag, err)) {
+        return {who + "could not save to its slot (" + err + "), skipped"};
+    }
+    return {who + "no saved " + net + " account;",
+            "    kept current one (it will not sign in there)"};
 }
 
 bool unlinkLive(User &u, std::string &err) {
@@ -212,6 +337,7 @@ bool unlinkLive(User &u, std::string &err) {
         return false;
     }
     std::remove(tagPath(u).c_str());
+    flushVolumes();
     u.tag = -1;
     u.networkAccount = false;
     return true;

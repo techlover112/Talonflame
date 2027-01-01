@@ -82,17 +82,19 @@ sd:/wiiu/talonflame/accounts/<persistentId>/pretendo.dat
 sd:/wiiu/talonflame/accounts/<persistentId>/current.txt   network of the live account.dat
 ```
 
-- **First run:** the app asks which network each linked user's current account belongs to. Users without a linked account are tagged automatically.
-- **Apply network:** for every user, the app saves the live `account.dat` into the slot for its current network. Then:
-  - If a saved account exists for the target network, the app restores it.
+- **First run:** the app asks which network each linked user's current account belongs to. It asks again after you link a new account. Users without a linked account are skipped.
+- **Apply network:** for every linked user, the app saves the live `account.dat` into the slot for its current network. Then:
+  - If a saved account exists for the target network, the app restores it. This also links users who have no account at the moment.
   - Otherwise it leaves the current account in place and warns you.
 
   Finally it writes the new profile into `wafel_inkay.ipx`.
 - **Manage accounts:** for each user, you can mark which network the live account is for, save it to any slot, or restore any slot (the live account is saved to its own network's slot first). You can also unlink the live account: its `account.dat` is saved to its network's slot and checked, then deleted from the console, and the console restarts so a new account can be linked. Save data is not touched.
 
-The only copy kept of an account being swapped out is the one saved to its own network's slot; nothing else is written to the SD card. Every write to system storage is read back and compared, and if it fails, the original is put back.
+An unlinked user still has an `account.dat`, just with no account in it. The app never saves such a file to a slot, and treats a slot holding one as empty. It also refuses to restore a file saved from a different user.
 
-To link a user to another network for the first time: unlink the user in **Manage accounts**, switch the network, and exit (the console restarts). Then link the new account in the Wii U Menu's user settings, and save it to that network's slot in the switcher.
+The only copy kept of an account being swapped out is the one saved to its own network's slot; nothing else is written to the SD card. Every write to system storage is read back and compared, and if it fails, the original is put back. System storage is then flushed so the change survives the restart.
+
+To link a user to another network for the first time: unlink the user in **Manage accounts**, switch the network, and exit (the console restarts). Then link the new account in the Wii U Menu's user settings, and open the switcher again: it asks which network the account is on, and saves it to that slot the next time you switch.
 
 ## Building
 

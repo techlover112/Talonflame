@@ -90,20 +90,13 @@ void detectFirmware(State &s) {
     s.wantedSslMode = is555plus ? TLNF_SSL_AUTO : TLNF_SSL_LEGACY;
 }
 
-// Users whose live account.dat network is unknown. Unlinked users work on any
-// network, so they are tagged automatically with the current profile.
-int nextUntagged(State &s) {
-    int fallback = s.ipx.found ? (int)s.ipx.profile : TLNF_PROFILE_NINTENDO;
+// The next linked user whose account's network is unknown. Unlinked users have
+// nothing to tag.
+int nextUntagged(const State &s) {
     for (size_t i = 0; i < s.users.size(); i++) {
-        User &u = s.users[i];
-        if (u.tag >= 0) {
-            continue;
+        if (s.users[i].tag < 0 && s.users[i].networkAccount) {
+            return (int)i;
         }
-        if (!u.networkAccount) {
-            setTag(u, fallback);
-            continue;
-        }
-        return (int)i;
     }
     return -1;
 }
@@ -124,33 +117,8 @@ void applyNetwork(State &s, int target) {
     }
 
     for (User &u : s.users) {
-        std::string who = u.name + ": ";
-        std::string err;
-
-        if (u.tag == target) {
-            out.push_back(who + "already set up for " + networkName(target));
-            continue;
-        }
-        if (u.tag < 0) {
-            out.push_back(who + "network unknown, skipped");
-            continue;
-        }
-        if (!saveToSlot(u, u.tag, err)) {
-            out.push_back(who + "could not save to its slot (" + err + "), skipped");
-            continue;
-        }
-        if (u.hasSaved[target]) {
-            if (restoreSlot(u, target, err)) {
-                out.push_back(who + "switched to saved " + networkName(target) + " account");
-            } else {
-                out.push_back(who + err);
-            }
-        } else if (!u.networkAccount) {
-            setTag(u, target);
-            out.push_back(who + "not linked, works on any network");
-        } else {
-            out.push_back(who + "no saved " + std::string(networkName(target)) + " account;");
-            out.push_back("    kept current one (it will not sign in there)");
+        for (std::string &line : switchUser(u, target)) {
+            out.push_back(std::move(line));
         }
     }
 
@@ -288,7 +256,9 @@ void frameUser(State &s, uint32_t btn) {
         std::string net = networkName(s.selNet);
         switch (s.cursor) {
         case 1:
-            if (setTag(u, s.selNet)) {
+            if (!u.networkAccount) {
+                showResult(s, {"This user has no linked account."}, Screen::User);
+            } else if (setTag(u, s.selNet)) {
                 showResult(s, {"Live account marked as " + net + "."}, Screen::User);
             } else {
                 showResult(s, {"Could not write to the SD card."}, Screen::User);
@@ -333,7 +303,9 @@ void frameUser(State &s, uint32_t btn) {
     ui::begin();
     drawHeader(s, "User");
     ui::line(3, "   User: " + u.name + (u.networkAccount ? "" : " (not linked)"));
-    ui::line(4, std::string("   Live account is for: ") + networkName(u.tag));
+    if (u.networkAccount) {
+        ui::line(4, std::string("   Live account is for: ") + networkName(u.tag));
+    }
     drawCursor(6, s.cursor == 0, "Slot: < " + std::string(networkName(s.selNet)) +
                                      (u.hasSaved[s.selNet] ? " > (saved)" : " > (empty)"));
     drawCursor(7, s.cursor == 1, "Mark live account as this network");
