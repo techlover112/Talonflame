@@ -48,6 +48,10 @@ CXXFLAGS += -DDEBUG -g
 CFLAGS += -DDEBUG -g
 endif
 
+# MITMPROXY_CA=1 also trusts debug/mitmproxy-ca.pem in the patched browsers, for
+# inspecting traffic. Never set for release builds.
+export MITMPROXY_CA ?= 0
+
 LIBS	:= -lwums -lmocha -lkernel -lwut -lfunctionpatcher -lnotifications
 
 #-------------------------------------------------------------------------------
@@ -141,6 +145,17 @@ $(OFILES_SRC)	: $(HFILES_BIN)
 #-------------------------------------------------------------------------------
 	@echo $(notdir $<)
 	@$(bin2o)
+
+# ca.pem is assembled on every build, so changing MITMPROXY_CA always takes effect
+CA_PARTS	:=	$(TOPDIR)/data/ca.pem
+ifeq ($(MITMPROXY_CA),1)
+CA_PARTS	:=	$(TOPDIR)/debug/mitmproxy-ca.pem $(CA_PARTS)
+endif
+
+.PHONY: FORCE
+ca.pem	:	FORCE
+	@cat $(CA_PARTS) > $@.tmp
+	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 %.pem.o	%_pem.h :	%.pem
 #-------------------------------------------------------------------------------

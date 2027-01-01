@@ -118,6 +118,8 @@ docker build switcher -t switcher-builder && docker run --rm -v "$PWD:/project" 
 docker build companion -t companion-builder && docker run --rm -v "$PWD:/project" -w /project/companion companion-builder make
 ```
 
+To inspect the eShop, Miiverse and account settings traffic with mitmproxy, add `MITMPROXY_CA=1` to the companion's `make` command. This makes those apps trust the certificate in `companion/debug/mitmproxy-ca.pem`, so replace it with your own. GitHub Actions sets it for test builds, but not for tagged releases.
+
 ## Not yet tested on hardware
 
 - The account-API string search assumes the original string exists verbatim in fw.img. The boot log line `replaced N occurrence(s)` shows whether it was found; check it on a serial or debug console.
