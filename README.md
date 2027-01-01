@@ -118,7 +118,7 @@ docker build switcher -t switcher-builder && docker run --rm -v "$PWD:/project" 
 docker build companion -t companion-builder && docker run --rm -v "$PWD:/project" -w /project/companion companion-builder make
 ```
 
-To inspect the eShop, Miiverse and account settings traffic with mitmproxy, add `MITMPROXY_CA=1` to the companion's `make` command. This makes those apps trust the certificate in `companion/debug/mitmproxy-ca.pem`, so replace it with your own. On Nintendo Network, where the companion otherwise changes nothing, it only adds that certificate and leaves every address alone. GitHub Actions sets it for test builds, but not for tagged releases.
+To inspect the eShop, Miiverse and account settings traffic with mitmproxy, add `MITMPROXY_CA=1` to the companion's `make` command. This makes those apps trust the certificate in `companion/debug/mitmproxy-ca.pem`, so replace it with your own. On Nintendo Network, where the companion otherwise changes nothing, it only replaces those apps' certificate list and leaves every address alone. Nintendo's own certificates aren't in that list, so on Nintendo Network these apps then only connect through the proxy. GitHub Actions sets it for test builds, but not for tagged releases.
 
 ## Not yet tested on hardware
 

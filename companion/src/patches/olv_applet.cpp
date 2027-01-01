@@ -131,14 +131,6 @@ DECL_FUNCTION(FSStatus, FSReadFile, FSClient *client, FSCmdBlock *block, uint8_t
     }
 
     if (rootca_pem_handle && *rootca_pem_handle == handle) {
-        if (proxyCaOnly()) {
-            FSStatus ret = real_FSReadFile(client, block, buffer, size, count, handle, unk1, flags);
-            rootca_pem_handle.reset(); // only the start of the file changes
-            if (ret <= 0 || !overlayFirstCert(buffer, size * (uint32_t) ret, (const char *) ca_pem)) {
-                DEBUG_FUNCTION_LINE("Talonflame: could not add the mitmproxy CA");
-            }
-            return ret;
-        }
         strlcpy((char *) buffer, (const char *) ca_pem, size * count);
 
         //this can't be done above (in the FSOpenFile hook) since it's not loaded yet.
